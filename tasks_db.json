@@ -353,5 +353,45 @@
         "type": "extracted",
         "edited": "2026-09-23 16:48",
         "classes": {}
+    },
+    {
+        "name": "extracted_20260928_134349_part1",
+        "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20260928_134349_part1",
+        "date": "2026-09-28 14:11",
+        "type": "extracted_part",
+        "edited": "2026-09-28 16:07",
+        "classes": {
+            "0": "machine"
+        }
+    },
+    {
+        "name": "extracted_20260928_134349_part2",
+        "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20260928_134349_part2",
+        "date": "2026-09-28 14:11",
+        "type": "extracted_part",
+        "edited": "2026-09-29 14:16",
+        "classes": {
+            "0": "machine"
+        }
+    },
+    {
+        "name": "extracted_20260928_134349_part3",
+        "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20260928_134349_part3",
+        "date": "2026-09-28 14:11",
+        "type": "extracted_part",
+        "edited": "2026-09-28 15:05",
+        "classes": {
+            "0": "machine"
+        }
+    },
+    {
+        "name": "extracted_20260928_134349_part4",
+        "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20260928_134349_part4",
+        "date": "2026-09-28 14:11",
+        "type": "extracted_part",
+        "edited": "2026-09-28 14:18",
+        "classes": {
+            "0": "machine"
+        }
     }
 ]
