@@ -10,7 +10,7 @@ from PIL import Image, ImageTk
 from ultralytics import YOLO
 from datetime import datetime
 import threading
-from multiprocessing import Process
+from multiprocessing import Process, freeze_support
 import json
 import subprocess
 import sys
@@ -23,6 +23,12 @@ import TrainModel
 import pathlib
 pathlib.PosixPath = pathlib.WindowsPath
 
+# Dynamic runtime root anchor (handles both dev and PyInstaller compiled environments)
+if getattr(sys, 'frozen', False):
+    APP_ROOT = Path(sys.executable).resolve().parent
+else:
+    APP_ROOT = Path(__file__).resolve().parent
+
 class LabelMakerPro:
     def __init__(self, root):
         self.root = root
@@ -32,15 +38,15 @@ class LabelMakerPro:
         # --- Variables ---
         self.model_path = tk.StringVar(value="yolov8s.pt")
         self.autolabel_model_path = tk.StringVar(value="")
-        self.export_dir = tk.StringVar(value=str(Path(__file__).parent / "export"))
-        self.model_dir = tk.StringVar(value=str(Path(__file__).parent / "model"))
+        self.export_dir = tk.StringVar(value=str(APP_ROOT / "export"))
+        self.model_dir = tk.StringVar(value=str(APP_ROOT / "model"))
         self.video_files = []
         
-        # Ensure base directories exist
+        # Ensure base directories exist on launch
         os.makedirs(self.export_dir.get(), exist_ok=True)
         os.makedirs(self.model_dir.get(), exist_ok=True)
         
-        self.db_path = Path(__file__).parent / "tasks_db.json"
+        self.db_path = APP_ROOT / "tasks_db.json"
         self.tasks = self.load_tasks_db()
         self.oversample_factor = tk.StringVar(value="1")
 
@@ -61,7 +67,7 @@ class LabelMakerPro:
         self.is_dirty = False
         
         # --- Editor State ---
-        self.boxes = [] # [cls, x1, y1, x2, y2]
+        self.boxes = []
         self.selected_box_idx = -1
         self.drawing_box = None
         self.resizing = False
@@ -104,7 +110,7 @@ class LabelMakerPro:
 
     def load_tasks_db(self):
         if self.db_path.exists():
-            with open(self.db_path, 'r') as f:
+            with open(self.db_path, 'r', encoding='utf-8') as f:
                 return json.load(f)
         return []
 
@@ -127,16 +133,13 @@ class LabelMakerPro:
 
     def write_data_yaml(self, task_dir, classes_dict):
         yaml_path = Path(task_dir) / "data.yaml"
-        with open(yaml_path, "w") as f:
+        with open(yaml_path, "w", encoding='utf-8') as f:
             f.write("train: images\n")
             f.write("val: images\n\n")
             f.write("names:\n")
             for c_id in sorted([int(k) for k in classes_dict.keys()]):
                 f.write(f"  {c_id}: {classes_dict[c_id]}\n")
 
-    # ==========================================
-    # UI ARCHITECTURE
-    # ==========================================
     def create_widgets(self):
         header = tk.Frame(self.root, bg="#2c3e50", pady=10)
         header.pack(fill="x")
@@ -273,7 +276,6 @@ class LabelMakerPro:
         self.idx_lbl.config(text="0/0")
 
     def build_pipeline_ui(self):
-        # Pipeline A1: Video Frame Extraction
         ext_box = tk.LabelFrame(self.pipe_tab, text="Pipeline A1: Video Frame Extraction (No Model)", pady=8, padx=8)
         ext_box.pack(fill="x", pady=4)
 
@@ -302,7 +304,6 @@ class LabelMakerPro:
         self.extract_btn = tk.Button(ext_box, text="🎞 EXTRACT FRAMES TO NEW TASK", bg="#16a085", fg="white", font=("Arial", 9, "bold"), command=self.start_frame_extraction)
         self.extract_btn.pack(fill="x", pady=4)
 
-        # Pipeline A2: Model Auto-Labeling
         auto_box = tk.LabelFrame(self.pipe_tab, text="Pipeline A2: Batch Auto-Labeling (Target Selected Task)", pady=8, padx=8)
         auto_box.pack(fill="x", pady=4)
 
@@ -315,7 +316,6 @@ class LabelMakerPro:
         self.autolabel_task_btn = tk.Button(auto_box, text="⚡ AUTO-LABEL SELECTED TASK", bg="#3498db", fg="white", font=("Arial", 9, "bold"), command=self.start_batch_autolabel)
         self.autolabel_task_btn.pack(fill="x", pady=4)
 
-        # Pipeline B: Model Training
         train_box = tk.LabelFrame(self.pipe_tab, text="Pipeline B: Model Training", pady=8, padx=8)
         train_box.pack(fill="x", pady=4)
         
@@ -330,14 +330,10 @@ class LabelMakerPro:
         
         tk.Button(train_box, text="🛑 CANCEL TRAINING", bg="#c0392b", fg="white", command=self.stop_training).pack(fill="x", pady=2)
 
-        # Log Console
         tk.Label(self.pipe_tab, text="Activity Log:").pack(anchor="w", pady=(6, 0))
         self.log_area = scrolledtext.ScrolledText(self.pipe_tab, height=8, font=("Consolas", 8))
         self.log_area.pack(fill="both", expand=True)
 
-    # ==========================================
-    # PIPELINE IMPLEMENTATIONS
-    # ==========================================
     def start_frame_extraction(self):
         if not self.video_files:
             return messagebox.showwarning("Warning", "Please add at least one video to the queue!")
@@ -445,7 +441,7 @@ class LabelMakerPro:
         try:
             actual_idx = int(self.task_tree.item(iid)['values'][0])
             task = self.tasks[actual_idx]
-            task_path = Path(__file__).parent / task['path']
+            task_path = APP_ROOT / task['path']
             images_dir = task_path / "images"
             labels_dir = task_path / "labels"
             os.makedirs(labels_dir, exist_ok=True)
@@ -468,7 +464,7 @@ class LabelMakerPro:
                 results = model.predict(source=str(img_p), conf=0.45, save=False, verbose=False)[0]
                 label_txt = labels_dir / f"{img_p.stem}.txt"
                 
-                with open(label_txt, 'w') as f:
+                with open(label_txt, 'w', encoding='utf-8') as f:
                     for box in results.boxes:
                         cls = int(box.cls[0])
                         if cls not in task_classes:
@@ -498,9 +494,6 @@ class LabelMakerPro:
             self.autolabel_task_btn.config(state="normal")
             self.refresh_task_list()
 
-    # ==========================================
-    # BULK YOLO IMPORT & EXPORT
-    # ==========================================
     def import_zip(self):
         paths = filedialog.askopenfilenames(filetypes=[("Zip files", "*.zip")], title="Select one or more YOLO Zips")
         if not paths: return
@@ -544,7 +537,7 @@ class LabelMakerPro:
                         task_name = base_dir.name
 
                     task_classes = {}
-                    with open(yaml_path, 'r') as f:
+                    with open(yaml_path, 'r', encoding='utf-8') as f:
                         lines = f.readlines()
                         in_names = False
                         for line in lines:
@@ -599,7 +592,7 @@ class LabelMakerPro:
 
                     self.write_data_yaml(final_task_dir, task_classes)
 
-                    try: rel_path = final_task_dir.relative_to(Path(__file__).parent)
+                    try: rel_path = final_task_dir.relative_to(APP_ROOT)
                     except ValueError: rel_path = final_task_dir
 
                     self.save_task_to_db(task_name, rel_path, "import", classes=task_classes)
@@ -623,7 +616,7 @@ class LabelMakerPro:
         if len(selected_iids) == 1:
             idx = int(self.task_tree.item(selected_iids[0])['values'][0])
             task = self.tasks[idx]
-            task_path = Path(__file__).parent / task['path']
+            task_path = APP_ROOT / task['path']
             
             file_path = filedialog.asksaveasfilename(
                 defaultextension=".zip", 
@@ -659,7 +652,7 @@ class LabelMakerPro:
                 try:
                     idx = int(self.task_tree.item(iid)['values'][0])
                     task = self.tasks[idx]
-                    task_path = Path(__file__).parent / task['path']
+                    task_path = APP_ROOT / task['path']
                     
                     classes = {int(k): v for k, v in task.get("classes", {0:"object"}).items()}
                     self.write_data_yaml(task_path, classes)
@@ -674,9 +667,6 @@ class LabelMakerPro:
                     
             messagebox.showinfo("Bulk Export Complete", f"Successfully exported {success_count}/{len(selected_iids)} tasks to:\n{out_dir}")
 
-    # ==========================================
-    # DATASET IMAGE MANAGEMENT (ADD / DELETE)
-    # ==========================================
     def add_images_to_task(self):
         if not self.training_session_path or not self.training_session_path.exists():
             return messagebox.showwarning("Warning", "Please select an active task to add images to.")
@@ -771,9 +761,6 @@ class LabelMakerPro:
                 self.log(f"Error deleting image: {e}")
                 messagebox.showerror("Error", f"Failed to delete image: {e}")
 
-    # ==========================================
-    # EDITOR & TASK ACTIONS
-    # ==========================================
     def refresh_class_dropdown(self):
         values = [f"{k}: {v}" for k, v in self.class_names.items()]
         self.cls_dropdown['values'] = values
@@ -864,7 +851,7 @@ class LabelMakerPro:
         
         idx = int(self.task_tree.item(selected[0])['values'][0])
         task = self.tasks[idx]
-        self.training_session_path = Path(__file__).parent / task['path']
+        self.training_session_path = APP_ROOT / task['path']
         
         if "classes" in task:
             self.class_names = {int(k): v for k, v in task["classes"].items()}
@@ -900,7 +887,7 @@ class LabelMakerPro:
             for idx in indices:
                 if 0 <= idx < len(self.tasks):
                     try:
-                        task_path = Path(__file__).parent / self.tasks[idx]['path']
+                        task_path = APP_ROOT / self.tasks[idx]['path']
                         if task_path.exists():
                             shutil.rmtree(task_path, ignore_errors=True)
                     except Exception as e:
@@ -961,7 +948,7 @@ class LabelMakerPro:
         total_count = 0
         for iid in selected_iids:
             actual_idx = int(self.task_tree.item(iid)['values'][0])
-            task_path = Path(__file__).parent / self.tasks[actual_idx]['path']
+            task_path = APP_ROOT / self.tasks[actual_idx]['path']
             img_dir = task_path / "images"
             if img_dir.exists():
                 for ext in ["*.jpg", "*.jpeg", "*.png"]:
@@ -980,7 +967,7 @@ class LabelMakerPro:
         os.makedirs(labels_dir, exist_ok=True)
         txt_p = labels_dir / f"{img_p.stem}.txt"
         
-        with open(txt_p, 'w') as f:
+        with open(txt_p, 'w', encoding='utf-8') as f:
             for cls, x1, y1, x2, y2 in self.boxes:
                 cx, cy = ((x1 + x2) / 2.0) * dw, ((y1 + y2) / 2.0) * dh
                 nw, nh = abs(x2 - x1) * dw, abs(y2 - y1) * dh
@@ -999,7 +986,7 @@ class LabelMakerPro:
             self.is_dirty = False
 
     def save_json(self):
-        with open(self.db_path, 'w') as f:
+        with open(self.db_path, 'w', encoding='utf-8') as f:
             json.dump(self.tasks, f, indent=4)
 
     def update_active_class(self, event):
@@ -1086,23 +1073,23 @@ class LabelMakerPro:
                     cleaned_params[k] = float(val) if "." in val else int(val)
                 except ValueError: cleaned_params[k] = val
 
-        # Provide model directory directly in parameters
         cleaned_params["model_dir"] = self.model_dir.get()
 
         task_data = []
         for iid in selected_iids:
             actual_idx = int(self.task_tree.item(iid)['values'][0])
             task = self.tasks[actual_idx]
-            p = str((Path(__file__).parent / task['path']).absolute())
+            p = str((APP_ROOT / task['path']).absolute())
             w = int(task.get('weight', 1))
             task_data.append((p, w))
 
+        # Self-dispatching headless command
         cmd = [
-            sys.executable, 
-            "train_wrapper.py", 
-            model_pt, 
-            json.dumps(task_data), 
-            json.dumps(cleaned_params), 
+            sys.executable,
+            "--train-worker",
+            model_pt,
+            json.dumps(task_data),
+            json.dumps(cleaned_params),
             str(self.train_split_ratio.get())
         ]
 
@@ -1210,7 +1197,7 @@ class LabelMakerPro:
         txt_p = (self.training_session_path / "labels" / f"{img_p.stem}.txt")
         updated_classes = False
         if txt_p.exists():
-            with open(txt_p, 'r') as f:
+            with open(txt_p, 'r', encoding='utf-8') as f:
                 for line in f:
                     parts = line.split()
                     if parts:
@@ -1302,6 +1289,18 @@ class LabelMakerPro:
             self.log("Undo performed.")
 
 if __name__ == "__main__":
+    freeze_support()
+
+    # Worker dispatch branch: Executes training headlessly within the compiled binary
+    if len(sys.argv) > 1 and sys.argv[1] == "--train-worker":
+        model_pt = sys.argv[2]
+        task_data = json.loads(sys.argv[3])
+        params = json.loads(sys.argv[4])
+        split_ratio = float(sys.argv[5])
+        TrainModel.run_training_process(model_pt, task_data, params, split_ratio)
+        sys.exit(0)
+
+    # Standard execution: Launch UI
     root = tk.Tk()
     app = LabelMakerPro(root)
     root.mainloop()

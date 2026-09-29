@@ -3,3 +3,6 @@ _pycache_
 __pycache__
 model
 dataset_forklift_25092601_raw
+dist
+build
+build.spec

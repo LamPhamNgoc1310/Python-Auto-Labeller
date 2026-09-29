@@ -7,9 +7,9 @@ from ultralytics import YOLO
 
 def run_training_process(model_pt, task_data, params, split_ratio=0.8):
     """
-    task_data is a list of tuples: [(path, weight), (path, weight), ...]
+    task_data: [(path, weight), (path, weight), ...]
     """
-    # Fix for Windows Multi-GPU libuv error
+    # Prevent Windows multi-GPU libuv errors
     os.environ["USE_LIBUV"] = "0" 
     
     try:
@@ -19,8 +19,8 @@ def run_training_process(model_pt, task_data, params, split_ratio=0.8):
         model = YOLO(model_pt, task='detect')
         primary_path = Path(task_data[0][0])
         
-        # 1. Structure the /model directory at project root
-        model_root = Path(params.pop("model_dir", Path(__file__).parent / "model"))
+        # 1. Resolve /model directory at project root
+        model_root = Path(params.pop("model_dir", Path(__file__).resolve().parent / "model"))
         model_root.mkdir(parents=True, exist_ok=True)
         
         # 2. Date-based session folder (YYYY-MM-DD)
@@ -53,11 +53,13 @@ def run_training_process(model_pt, task_data, params, split_ratio=0.8):
             folder_p = Path(folder_path)
             imgs = []
 
+            # Check standard YOLO directory first
             img_dir = folder_p / "images"
             if img_dir.exists():
                 for ext in valid_extensions:
                     imgs.extend(list(img_dir.glob(ext)))
 
+            # Fallback to legacy folders if present
             if not imgs:
                 for ext in valid_extensions:
                     imgs.extend(list(folder_p.rglob(f"obj_train_data*/{ext}")))
@@ -81,6 +83,7 @@ def run_training_process(model_pt, task_data, params, split_ratio=0.8):
                 train_part = abs_imgs[:split_idx]
                 val_part = abs_imgs[split_idx:]
             
+            # Oversampling by task weight
             all_train_images.extend(train_part * weight)
             all_val_images.extend(val_part)
 
@@ -89,7 +92,7 @@ def run_training_process(model_pt, task_data, params, split_ratio=0.8):
 
         random.shuffle(all_train_images)
 
-        # Store manifests directly in the run directory
+        # Store manifests directly in the current run directory
         train_txt = run_dir / "train_manifest.txt"
         val_txt = run_dir / "val_manifest.txt"
         
@@ -98,6 +101,7 @@ def run_training_process(model_pt, task_data, params, split_ratio=0.8):
         with open(val_txt, 'w', encoding='utf-8') as f:
             f.write("\n".join(all_val_images))
 
+        # Read class names from task data.yaml if available
         dataset_names = None
         yaml_source = primary_path / "data.yaml"
         if yaml_source.exists():
