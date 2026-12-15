@@ -29,6 +29,40 @@ if getattr(sys, 'frozen', False):
 else:
     APP_ROOT = Path(__file__).resolve().parent
 
+DEFAULT_TRAIN_PARAMS = {
+    "epochs": 100,
+    "batch": 8,
+    "patience": 30,
+    "workers": 0,
+    "cos_lr": "true",
+    "lr0": 0.01,
+    "lrf": 0.01,
+    "imgsz": 640,
+    "rect": "false",
+    "device": "-1",
+    "box": 10.0,
+    "dfl": 2.5,
+    "close_mosaic": 20,
+    "freeze": 0,
+    "mosaic": 1.0,
+    "mixup": 0.0,
+    "fliplr": 0.5,
+    "scale": 0.5,
+    "translate": 0.1,
+    "degrees": 12,
+    "perspective": 0.001,
+    "shear": 2.0,
+}
+
+COMMON_HYPERPARAM_SUGGESTIONS = [
+    "hsv_h", "hsv_s", "hsv_v", "erasing", "copy_paste", "cutmix",
+    "cls", "kobj", "optimizer", "weight_decay", "momentum",
+    "warmup_epochs", "warmup_momentum", "warmup_bias_lr",
+    "cache", "amp", "single_cls", "dropout", "iou", "max_det",
+    "flipud", "bgr", "multi_scale", "seed"
+]
+
+
 class LabelMakerPro:
     def __init__(self, root):
         self.root = root
@@ -41,11 +75,11 @@ class LabelMakerPro:
         self.export_dir = tk.StringVar(value=str(APP_ROOT / "export"))
         self.model_dir = tk.StringVar(value=str(APP_ROOT / "model"))
         self.video_files = []
-        
+
         # Ensure base directories exist on launch
         os.makedirs(self.export_dir.get(), exist_ok=True)
         os.makedirs(self.model_dir.get(), exist_ok=True)
-         
+
         self.db_path = APP_ROOT / "tasks_db.json"
         self.tasks = self.load_tasks_db()
         self.oversample_factor = tk.StringVar(value="1")
@@ -54,54 +88,41 @@ class LabelMakerPro:
         self.image_list = []
         self.current_img_idx = 0
 
-        self.class_names = {0: "object"} 
+        self.class_names = {0: "object"}
         self.current_class_id = tk.IntVar(value=0)
         self.class_colors = [
-            "#2ecc71", "#e74c3c", "#3498db", "#f1c40f", 
+            "#2ecc71", "#e74c3c", "#3498db", "#f1c40f",
             "#9b59b6", "#e67e22", "#1abc9c", "#e84393", "#34495e"
         ]
 
         self.undo_stack = []
         self.root.bind("<Control-z>", lambda e: self.undo())
         self.root.bind("<Control-Z>", lambda e: self.undo())
+        self.root.bind("<Control-0>", lambda e: self.reset_zoom())
         self.is_dirty = False
-        
-        # --- Editor State ---
+
+        # --- Editor, Zoom & Crosshair State ---
         self.boxes = []
         self.selected_box_idx = -1
         self.drawing_box = None
         self.resizing = False
         self.train_proc = None
 
-        # --- Hyperparameters (Windows WDDM VRAM-safe defaults) ---
-        self.train_params = {
-            "epochs": 100,
-            "batch": 8,
-            "patience": 30,
-            "workers": 0,
-            "cos_lr": "true",
-            "lr0": 0.01,
-            "lrf": 0.01,
-            "imgsz": 640,
-            "rect": "false",
-            "device": "-1",
-            "box": 10.0,
-            "dfl": 2.5,
-            "close_mosaic": 20,
-            "freeze": 0,
-            "mosaic": 1.0,
-            "mixup": 0.0,
-            "fliplr": 0.5,
-            "scale": 0.5,
-            "translate": 0.1,
-            "degrees": 12,
-            "perspective": 0.001,
-            "shear": 2.0,
-            # "hsv_h": 0.015,
-            # "hsv_s": 0.25,
-            # "hsv_v": 0.3,
-        }
-        self.param_vars = {k: tk.StringVar(value=v) for k, v in self.train_params.items()}
+        self.orig_pil_img = None
+        self.base_w = 800
+        self.base_h = 600
+        self.zoom_level = 1.0
+        self.pan_x = 0.0
+        self.pan_y = 0.0
+        self.is_panning = False
+        self.pan_start_x = 0.0
+        self.pan_start_y = 0.0
+        self.mouse_in_canvas = False
+        self.last_mouse_pos = (0, 0)
+
+        # --- Hyperparameters ---
+        self.train_params = DEFAULT_TRAIN_PARAMS.copy()
+        self.hyper_rows = []  # List of dicts: {"key_var", "val_var", "row_frame"}
         self.train_split_ratio = tk.DoubleVar(value=0.85)
         self.extraction_interval = tk.StringVar(value="5")
         self.num_split_parts = tk.StringVar(value="1")
@@ -119,7 +140,7 @@ class LabelMakerPro:
         now = datetime.now().strftime("%Y-%m-%d %H:%M")
         if classes is None:
             classes = {0: "object"}
-            
+
         new_task = {
             "name": name,
             "path": str(path),
@@ -128,7 +149,7 @@ class LabelMakerPro:
             "edited": now,
             "classes": {str(k): v for k, v in classes.items()}
         }
-        
+
         self.tasks.append(new_task)
         self.save_json()
 
@@ -147,11 +168,11 @@ class LabelMakerPro:
     def create_widgets(self):
         header = tk.Frame(self.root, bg="#2c3e50", pady=10)
         header.pack(fill="x")
-        tk.Label(header, text="YOLO ACTIVE LEARNING SUITE", fg="white", 
+        tk.Label(header, text="YOLO ACTIVE LEARNING SUITE", fg="white",
                  bg="#2c3e50", font=("Arial", 12, "bold")).pack()
 
-        paned = tk.PanedWindow(self.root, orient="horizontal", 
-                               sashwidth=12, sashpad=2, 
+        paned = tk.PanedWindow(self.root, orient="horizontal",
+                               sashwidth=12, sashpad=2,
                                bg="#7f8c8d", showhandle=True)
         paned.pack(fill="both", expand=True)
 
@@ -166,26 +187,26 @@ class LabelMakerPro:
 
         cols = ("idx", "name", "weight", "created", "edited")
         self.task_tree = ttk.Treeview(task_frame, columns=cols, show="headings", selectmode="extended")
-        
+
         self.task_tree.heading("idx", text="#")
         self.task_tree.heading("name", text="Name")
         self.task_tree.heading("weight", text="W(x)")
         self.task_tree.heading("created", text="Added")
         self.task_tree.heading("edited", text="Edited")
-        
+
         self.task_tree.column("idx", width=30, anchor="center")
         self.task_tree.column("name", width=120)
         self.task_tree.column("weight", width=45, anchor="center")
         self.task_tree.column("created", width=80)
         self.task_tree.column("edited", width=80)
-        
+
         self.task_tree.pack(fill="both", expand=True)
         self.task_tree.bind("<<TreeviewSelect>>", self.on_task_select)
 
         sel_frame = tk.Frame(task_frame)
         sel_frame.pack(fill="x", pady=2)
-        tk.Button(sel_frame, text="☑ Select All", command=self.select_all_tasks).pack(side="left", expand=True, fill="x", padx=(0,2))
-        tk.Button(sel_frame, text="☒ Clear", command=self.clear_task_selection).pack(side="left", expand=True, fill="x", padx=(2,0))
+        tk.Button(sel_frame, text="☑ Select All", command=self.select_all_tasks).pack(side="left", expand=True, fill="x", padx=(0, 2))
+        tk.Button(sel_frame, text="☒ Clear", command=self.clear_task_selection).pack(side="left", expand=True, fill="x", padx=(2, 0))
 
         data_frame = tk.LabelFrame(left_panel, text="YOLO Import & Export", padx=5, pady=5)
         data_frame.pack(fill="x", pady=5)
@@ -195,7 +216,7 @@ class LabelMakerPro:
         # Task Organization Actions
         action_frame = tk.LabelFrame(left_panel, text="Task Actions & Dataset Organizer", padx=5, pady=5)
         action_frame.pack(fill="x", pady=5)
-        
+
         btn_r1 = tk.Frame(action_frame)
         btn_r1.pack(fill="x", pady=2)
         tk.Button(btn_r1, text="➕ New Empty Task", bg="#27ae60", fg="white", font=("Arial", 8, "bold"),
@@ -218,7 +239,7 @@ class LabelMakerPro:
         # Navigation & Image Manipulation
         nav_frame = tk.LabelFrame(left_panel, text="Editor Navigation", padx=5, pady=5, bg="#34495e", fg="white")
         nav_frame.pack(fill="x", pady=5)
-        
+
         nav_top = tk.Frame(nav_frame, bg="#34495e")
         nav_top.pack(fill="x", pady=2)
         tk.Button(nav_top, text="◀ PREV", command=self.prev_img, width=8).pack(side="left", padx=5)
@@ -228,23 +249,23 @@ class LabelMakerPro:
 
         img_mod_frame = tk.Frame(nav_frame, bg="#34495e")
         img_mod_frame.pack(fill="x", pady=3)
-        tk.Button(img_mod_frame, text="➕ Add", bg="#27ae60", fg="white", font=("Arial", 8, "bold"), 
+        tk.Button(img_mod_frame, text="➕ Add", bg="#27ae60", fg="white", font=("Arial", 8, "bold"),
                   command=self.add_images_to_task).pack(side="left", fill="x", expand=True, padx=(1, 1))
-        tk.Button(img_mod_frame, text="➡ Move 1", bg="#2980b9", fg="white", font=("Arial", 8, "bold"), 
+        tk.Button(img_mod_frame, text="➡ Move 1", bg="#2980b9", fg="white", font=("Arial", 8, "bold"),
                   command=self.move_current_image).pack(side="left", fill="x", expand=True, padx=(1, 1))
-        tk.Button(img_mod_frame, text="🚚 Transfer Range", bg="#8e44ad", fg="white", font=("Arial", 8, "bold"), 
+        tk.Button(img_mod_frame, text="🚚 Transfer Range", bg="#8e44ad", fg="white", font=("Arial", 8, "bold"),
                   command=self.transfer_range_dialog).pack(side="left", fill="x", expand=True, padx=(1, 1))
-        tk.Button(img_mod_frame, text="🗑 Delete", bg="#c0392b", fg="white", font=("Arial", 8, "bold"), 
+        tk.Button(img_mod_frame, text="🗑 Delete", bg="#c0392b", fg="white", font=("Arial", 8, "bold"),
                   command=self.delete_current_image).pack(side="left", fill="x", expand=True, padx=(1, 1))
 
         tk.Button(nav_frame, text="⚡ SPOT-LABEL CURRENT IMAGE", bg="#3498db", fg="white", command=self.autolabel_current_view).pack(fill="x", padx=5, pady=5)
-        tk.Label(nav_frame, text="Auto-Save Enabled", fg="#2ecc71", bg="#34495e", font=("Arial", 8, "italic")).pack(pady=2)
+        tk.Label(nav_frame, text="Auto-Save Enabled | Wheel: Zoom | Mid-Drag: Pan", fg="#2ecc71", bg="#34495e", font=("Arial", 8, "italic")).pack(pady=2)
 
         # ------------------------------------------
-        # MIDDLE PANEL: PIPELINES
+        # MIDDLE PANEL: PIPELINES & HYPERPARAMS
         # ------------------------------------------
         mid_frame = tk.Frame(paned, padx=10, pady=10)
-        paned.add(mid_frame, width=410)
+        paned.add(mid_frame, width=420)
 
         self.ctrl_tabs = ttk.Notebook(mid_frame)
         self.ctrl_tabs.pack(fill="both", expand=True)
@@ -265,28 +286,203 @@ class LabelMakerPro:
 
         cls_f = tk.Frame(right_frame, bg="#34495e", pady=5)
         cls_f.pack(fill="x")
-        tk.Label(cls_f, text="Active Class:", fg="white", bg="#34495e").pack(side="left", padx=10)
-        
+        tk.Label(cls_f, text="Active Class:", fg="white", bg="#34495e").pack(side="left", padx=(10, 4))
+
         self.cls_dropdown = ttk.Combobox(cls_f, state="readonly", width=15)
-        self.cls_dropdown.pack(side="left", padx=5)
+        self.cls_dropdown.pack(side="left", padx=4)
         self.cls_dropdown.bind("<<ComboboxSelected>>", self.update_active_class)
-        
-        tk.Button(cls_f, text="+ Add", bg="#2ecc71", fg="white", font=("Arial", 8, "bold"), 
-                  command=self.add_class).pack(side="left", padx=5)
-        tk.Button(cls_f, text="- Del", bg="#e74c3c", fg="white", font=("Arial", 8, "bold"), 
-                  command=self.delete_class).pack(side="left", padx=5)
-        tk.Button(cls_f, text="📥 From Model", bg="#3498db", fg="white", font=("Arial", 8, "bold"), 
-                  command=self.import_classes_from_model).pack(side="left", padx=5)
-        
+
+        tk.Button(cls_f, text="+ Add", bg="#2ecc71", fg="white", font=("Arial", 8, "bold"),
+                  command=self.add_class).pack(side="left", padx=3)
+        tk.Button(cls_f, text="- Del", bg="#e74c3c", fg="white", font=("Arial", 8, "bold"),
+                  command=self.delete_class).pack(side="left", padx=3)
+        tk.Button(cls_f, text="📥 From Model", bg="#3498db", fg="white", font=("Arial", 8, "bold"),
+                  command=self.import_classes_from_model).pack(side="left", padx=3)
+
+        # Zoom controls on right side of toolbar
+        zoom_f = tk.Frame(cls_f, bg="#34495e")
+        zoom_f.pack(side="right", padx=10)
+        tk.Button(zoom_f, text="🔍-", bg="#2c3e50", fg="white", font=("Arial", 8, "bold"),
+                  command=lambda: self.zoom_at_center(1 / 1.2)).pack(side="left", padx=2)
+        self.zoom_lbl = tk.Button(zoom_f, text="100%", bg="#2c3e50", fg="#00e5ff", font=("Arial", 8, "bold"),
+                                  width=6, command=self.reset_zoom)
+        self.zoom_lbl.pack(side="left", padx=2)
+        tk.Button(zoom_f, text="🔍+", bg="#2c3e50", fg="white", font=("Arial", 8, "bold"),
+                  command=lambda: self.zoom_at_center(1.2)).pack(side="left", padx=2)
+
         self.refresh_class_dropdown()
 
-        self.editor_canvas = tk.Canvas(right_frame, bg="#1e1e1e", cursor="cross")
+        self.editor_canvas = tk.Canvas(right_frame, bg="#1e1e1e", cursor="cross", highlightthickness=0)
         self.editor_canvas.pack(fill="both", expand=True, padx=10, pady=10)
-        
+
+        # Bounding box & pan interactions
         self.editor_canvas.bind("<ButtonPress-1>", self.on_button_press)
         self.editor_canvas.bind("<B1-Motion>", self.on_move_press)
         self.editor_canvas.bind("<ButtonRelease-1>", self.on_button_release)
         self.editor_canvas.bind("<Button-3>", self.on_right_click)
+
+        # Pan with Middle Mouse Button
+        self.editor_canvas.bind("<ButtonPress-2>", self.on_pan_start)
+        self.editor_canvas.bind("<B2-Motion>", self.on_pan_drag)
+        self.editor_canvas.bind("<ButtonRelease-2>", self.on_pan_end)
+        self.editor_canvas.bind("<Double-Button-2>", lambda e: self.reset_zoom())
+
+        # Zoom to pointer (Windows/macOS MouseWheel + Linux Button-4/5)
+        self.editor_canvas.bind("<MouseWheel>", self.on_canvas_wheel)
+        self.editor_canvas.bind("<Button-4>", lambda e: self.zoom_at_point(e.x, e.y, 1.15))
+        self.editor_canvas.bind("<Button-5>", lambda e: self.zoom_at_point(e.x, e.y, 1 / 1.15))
+
+        # Canvas-only crosshair & resize listeners
+        self.editor_canvas.bind("<Enter>", self.on_canvas_enter)
+        self.editor_canvas.bind("<Motion>", self.on_canvas_motion)
+        self.editor_canvas.bind("<Leave>", self.on_canvas_leave)
+        self.editor_canvas.bind("<Configure>", lambda e: self.render_canvas())
+
+    # ==========================================
+    # CANVAS ZOOM, PAN & CROSSHAIR ENGINE
+    # ==========================================
+    def img_to_canvas(self, ix, iy):
+        return (
+            self.pan_x + ix * self.zoom_level,
+            self.pan_y + iy * self.zoom_level
+        )
+
+    def canvas_to_img(self, cx, cy):
+        return (
+            (cx - self.pan_x) / self.zoom_level,
+            (cy - self.pan_y) / self.zoom_level
+        )
+
+    def on_canvas_enter(self, event):
+        self.mouse_in_canvas = True
+        self.last_mouse_pos = (event.x, event.y)
+        self.update_crosshair(event.x, event.y)
+
+    def on_canvas_motion(self, event):
+        self.mouse_in_canvas = True
+        self.last_mouse_pos = (event.x, event.y)
+        self.update_crosshair(event.x, event.y)
+
+    def on_canvas_leave(self, event):
+        self.mouse_in_canvas = False
+        self.editor_canvas.delete("crosshair")
+
+    def update_crosshair(self, x, y):
+        self.editor_canvas.delete("crosshair")
+        if not self.mouse_in_canvas:
+            return
+        cw = max(1, self.editor_canvas.winfo_width())
+        ch = max(1, self.editor_canvas.winfo_height())
+        if 0 <= x <= cw and 0 <= y <= ch:
+            self.editor_canvas.create_line(
+                0, y, cw, y, fill="#00e5ff", dash=(4, 4), width=1, tags="crosshair"
+            )
+            self.editor_canvas.create_line(
+                x, 0, x, ch, fill="#00e5ff", dash=(4, 4), width=1, tags="crosshair"
+            )
+
+    def on_canvas_wheel(self, event):
+        if not self.orig_pil_img:
+            return
+        factor = 1.15 if event.delta > 0 else (1.0 / 1.15)
+        self.zoom_at_point(event.x, event.y, factor)
+
+    def zoom_at_center(self, factor):
+        if not self.orig_pil_img:
+            return
+        cw = max(1, self.editor_canvas.winfo_width())
+        ch = max(1, self.editor_canvas.winfo_height())
+        self.zoom_at_point(cw / 2.0, ch / 2.0, factor)
+
+    def zoom_at_point(self, cx, cy, factor):
+        if not self.orig_pil_img:
+            return
+        new_zoom = max(0.25, min(12.0, self.zoom_level * factor))
+        if abs(new_zoom - self.zoom_level) < 1e-6:
+            return
+
+        # Anchor image coordinate under pointer (cx, cy)
+        ix, iy = self.canvas_to_img(cx, cy)
+        self.zoom_level = new_zoom
+        self.pan_x = cx - ix * self.zoom_level
+        self.pan_y = cy - iy * self.zoom_level
+
+        self.zoom_lbl.config(text=f"{int(round(self.zoom_level * 100))}%")
+        self.render_canvas()
+
+    def reset_zoom(self):
+        self.zoom_level = 1.0
+        self.pan_x = 0.0
+        self.pan_y = 0.0
+        if hasattr(self, "zoom_lbl"):
+            self.zoom_lbl.config(text="100%")
+        self.render_canvas()
+
+    def on_pan_start(self, event):
+        self.is_panning = True
+        self.pan_start_x = event.x - self.pan_x
+        self.pan_start_y = event.y - self.pan_y
+        self.editor_canvas.config(cursor="fleur")
+
+    def on_pan_drag(self, event):
+        self.mouse_in_canvas = True
+        self.last_mouse_pos = (event.x, event.y)
+        if self.is_panning:
+            self.pan_x = event.x - self.pan_start_x
+            self.pan_y = event.y - self.pan_start_y
+            self.render_canvas()
+        else:
+            self.update_crosshair(event.x, event.y)
+
+    def on_pan_end(self, event):
+        self.is_panning = False
+        self.editor_canvas.config(cursor="cross")
+        self.update_crosshair(event.x, event.y)
+
+    def render_canvas(self):
+        self.editor_canvas.delete("bg_img")
+        if self.orig_pil_img is not None:
+            cw = max(1, self.editor_canvas.winfo_width())
+            ch = max(1, self.editor_canvas.winfo_height())
+            if cw <= 1:
+                cw = self.base_w
+            if ch <= 1:
+                ch = self.base_h
+
+            disp_w = self.base_w * self.zoom_level
+            disp_h = self.base_h * self.zoom_level
+
+            vis_x1 = max(0.0, self.pan_x)
+            vis_y1 = max(0.0, self.pan_y)
+            vis_x2 = min(float(cw), self.pan_x + disp_w)
+            vis_y2 = min(float(ch), self.pan_y + disp_h)
+
+            if vis_x2 > vis_x1 and vis_y2 > vis_y1:
+                nat_w, nat_h = self.orig_pil_img.size
+                u1 = (vis_x1 - self.pan_x) / disp_w
+                v1 = (vis_y1 - self.pan_y) / disp_h
+                u2 = (vis_x2 - self.pan_x) / disp_w
+                v2 = (vis_y2 - self.pan_y) / disp_h
+
+                crop_x1 = max(0, int(round(u1 * nat_w)))
+                crop_y1 = max(0, int(round(v1 * nat_h)))
+                crop_x2 = min(nat_w, max(crop_x1 + 1, int(round(u2 * nat_w))))
+                crop_y2 = min(nat_h, max(crop_y1 + 1, int(round(v2 * nat_h))))
+
+                target_w = max(1, int(round(vis_x2 - vis_x1)))
+                target_h = max(1, int(round(vis_y2 - vis_y1)))
+
+                cropped = self.orig_pil_img.crop((crop_x1, crop_y1, crop_x2, crop_y2))
+                resized = cropped.resize((target_w, target_h), Image.Resampling.BILINEAR)
+                self.tk_img = ImageTk.PhotoImage(resized)
+                self.editor_canvas.create_image(
+                    vis_x1, vis_y1, anchor="nw", image=self.tk_img, tags="bg_img"
+                )
+                self.editor_canvas.tag_lower("bg_img")
+
+        self.redraw()
+        if self.mouse_in_canvas:
+            self.update_crosshair(*self.last_mouse_pos)
 
     def build_pipeline_ui(self):
         ext_box = tk.LabelFrame(self.pipe_tab, text="Pipeline A1: Video Frame Extraction (No Model)", pady=8, padx=8)
@@ -331,7 +527,7 @@ class LabelMakerPro:
 
         train_box = tk.LabelFrame(self.pipe_tab, text="Pipeline B: Model Training", pady=8, padx=8)
         train_box.pack(fill="x", pady=4)
-        
+
         tk.Label(train_box, text="BASE MODEL TO TRAIN:").pack(anchor="w")
         m_frame2 = tk.Frame(train_box)
         m_frame2.pack(fill="x", pady=2)
@@ -340,7 +536,7 @@ class LabelMakerPro:
 
         self.train_btn = tk.Button(train_box, text="🔥 START TRAINING", bg="#e67e22", fg="white", height=2, command=self.start_training)
         self.train_btn.pack(fill="x", pady=10)
-        
+
         tk.Button(train_box, text="🛑 CANCEL TRAINING", bg="#c0392b", fg="white", command=self.stop_training).pack(fill="x", pady=2)
 
         tk.Label(self.pipe_tab, text="Activity Log:").pack(anchor="w", pady=(6, 0))
@@ -354,6 +550,7 @@ class LabelMakerPro:
     def clear_task_selection(self):
         self.task_tree.selection_remove(self.task_tree.get_children())
         self.training_session_path = None
+        self.orig_pil_img = None
         self.image_list = []
         self.boxes = []
         self.editor_canvas.delete("all")
@@ -417,7 +614,7 @@ class LabelMakerPro:
             if parts_count > 1:
                 all_imgs = sorted(list(images_dir.glob("*.jpg")))
                 chunk_size = (len(all_imgs) + parts_count - 1) // parts_count
-                
+
                 for part_idx in range(parts_count):
                     part_chunk = all_imgs[part_idx * chunk_size : (part_idx + 1) * chunk_size]
                     if not part_chunk:
@@ -484,7 +681,7 @@ class LabelMakerPro:
 
             self.log(f"Loading model {Path(model_path).name} for batch auto-labeling...")
             model = YOLO(model_path)
-            
+
             task_classes = {int(k): v for k, v in task.get("classes", {}).items()}
             if not task_classes:
                 task_classes = {0: "object"}
@@ -492,7 +689,7 @@ class LabelMakerPro:
             for i, img_p in enumerate(img_list):
                 results = model.predict(source=str(img_p), conf=0.45, save=False, verbose=False)[0]
                 label_txt = labels_dir / f"{img_p.stem}.txt"
-                
+
                 with open(label_txt, 'w', encoding='utf-8') as f:
                     for box in results.boxes:
                         cls = int(box.cls[0])
@@ -538,13 +735,15 @@ class LabelMakerPro:
         task_dir = Path(self.export_dir.get()) / f"task_{ts}"
         (task_dir / "images").mkdir(parents=True, exist_ok=True)
         (task_dir / "labels").mkdir(parents=True, exist_ok=True)
-        
+
         classes = self.class_names.copy() if self.class_names else {0: "object"}
         self.write_data_yaml(task_dir, classes)
-        
-        try: rel_path = task_dir.relative_to(APP_ROOT)
-        except ValueError: rel_path = task_dir
-            
+
+        try:
+            rel_path = task_dir.relative_to(APP_ROOT)
+        except ValueError:
+            rel_path = task_dir
+
         self.save_task_to_db(name, rel_path, "manual", classes=classes)
         self.refresh_task_list()
         self.log(f"Created empty task: {name}")
@@ -555,13 +754,13 @@ class LabelMakerPro:
 
         self.save_boxes()
         current_path_resolved = self.training_session_path.resolve()
-        
+
         candidate_tasks = []
         for idx, t in enumerate(self.tasks):
             t_p = (APP_ROOT / t['path']).resolve()
             if t_p != current_path_resolved and t_p.exists():
                 candidate_tasks.append((idx, t['name'], t_p))
-                
+
         if not candidate_tasks:
             return messagebox.showinfo("Info", "No other tasks found. Use '➕ New Empty Task' first!")
 
@@ -573,23 +772,24 @@ class LabelMakerPro:
 
         img_p = self.image_list[self.current_img_idx]
         tk.Label(dialog, text=f"Move '{img_p.name}' to:", font=("Arial", 9, "bold")).pack(pady=8)
-        
+
         lb_frame = tk.Frame(dialog)
         lb_frame.pack(fill="both", expand=True, padx=10, pady=5)
-        
+
         listbox = tk.Listbox(lb_frame, font=("Arial", 9))
         listbox.pack(side="left", fill="both", expand=True)
         scroller = ttk.Scrollbar(lb_frame, orient="vertical", command=listbox.yview)
         scroller.pack(side="right", fill="y")
         listbox.config(yscrollcommand=scroller.set)
-        
+
         for _, name, _ in candidate_tasks:
             listbox.insert("end", name)
         listbox.selection_set(0)
-        
+
         def do_move():
             sel = listbox.curselection()
-            if not sel: return
+            if not sel:
+                return
             t_idx, target_name, target_dir = candidate_tasks[sel[0]]
             dialog.destroy()
             self._execute_image_move(t_idx, target_dir, target_name)
@@ -629,7 +829,7 @@ class LabelMakerPro:
                         if len(parts) >= 5:
                             c = int(parts[0])
                             c_name = self.class_names.get(c, f"class_{c}")
-                            
+
                             if c_name in target_class_rev:
                                 new_c = target_class_rev[c_name]
                             else:
@@ -637,7 +837,7 @@ class LabelMakerPro:
                                 target_classes[new_c] = c_name
                                 target_class_rev[c_name] = new_c
                                 updated_target_classes = True
-                            
+
                             new_lines.append(f"{new_c} " + " ".join(parts[1:]))
 
                 with open(dest_txt, 'w', encoding='utf-8') as f:
@@ -666,6 +866,7 @@ class LabelMakerPro:
             self.log(f"Moved {img_p.name} -> {target_name}")
 
             if not self.image_list:
+                self.orig_pil_img = None
                 self.boxes = []
                 self.editor_canvas.delete("all")
                 self.idx_lbl.config(text="0/0")
@@ -708,7 +909,7 @@ class LabelMakerPro:
 
         range_f = tk.Frame(dialog)
         range_f.pack(fill="x", padx=15, pady=5)
-        
+
         tk.Label(range_f, text="From (#):").grid(row=0, column=0, sticky="w", padx=4, pady=2)
         start_var = tk.StringVar(value=str(self.current_img_idx + 1))
         start_entry = tk.Entry(range_f, textvariable=start_var, width=8)
@@ -741,7 +942,8 @@ class LabelMakerPro:
 
         def do_transfer():
             sel = listbox.curselection()
-            if not sel: return
+            if not sel:
+                return
             try:
                 s_idx = int(start_var.get())
                 e_idx = int(end_var.get())
@@ -811,8 +1013,10 @@ class LabelMakerPro:
                 if mode == "move":
                     shutil.move(str(img_p), str(dest_img))
                     if src_txt.exists():
-                        try: os.remove(src_txt)
-                        except Exception: pass
+                        try:
+                            os.remove(src_txt)
+                        except Exception:
+                            pass
                 else:
                     shutil.copy(str(img_p), str(dest_img))
 
@@ -838,6 +1042,7 @@ class LabelMakerPro:
             if mode == "move":
                 del self.image_list[start_idx:end_idx]
                 if not self.image_list:
+                    self.orig_pil_img = None
                     self.boxes = []
                     self.editor_canvas.delete("all")
                     self.idx_lbl.config(text="0/0")
@@ -878,7 +1083,7 @@ class LabelMakerPro:
             for iid in selected_iids:
                 idx = int(self.task_tree.item(iid)['values'][0])
                 task = self.tasks[idx]
-                t_classes = {int(k): v for k, v in task.get("classes", {0:"object"}).items()}
+                t_classes = {int(k): v for k, v in task.get("classes", {0: "object"}).items()}
                 for _, name in sorted(t_classes.items()):
                     if name not in unified_rev:
                         new_id = len(unified_classes)
@@ -890,11 +1095,12 @@ class LabelMakerPro:
                 idx = int(self.task_tree.item(iid)['values'][0])
                 task = self.tasks[idx]
                 task_path = APP_ROOT / task['path']
-                t_classes = {int(k): v for k, v in task.get("classes", {0:"object"}).items()}
+                t_classes = {int(k): v for k, v in task.get("classes", {0: "object"}).items()}
 
                 img_dir = task_path / "images"
                 lbl_dir = task_path / "labels"
-                if not img_dir.exists(): continue
+                if not img_dir.exists():
+                    continue
 
                 for img_p in sorted(list(img_dir.glob("*.*"))):
                     if img_p.suffix.lower() not in [".jpg", ".jpeg", ".png", ".bmp", ".webp"]:
@@ -926,8 +1132,10 @@ class LabelMakerPro:
 
             self.write_data_yaml(merged_dir, unified_classes)
 
-            try: rel_path = merged_dir.relative_to(APP_ROOT)
-            except ValueError: rel_path = merged_dir
+            try:
+                rel_path = merged_dir.relative_to(APP_ROOT)
+            except ValueError:
+                rel_path = merged_dir
 
             self.save_task_to_db(new_name, rel_path, "merge", classes=unified_classes)
             self.log(f"Merged {len(selected_iids)} tasks into '{new_name}' ({total_images} images, {len(unified_classes)} classes).")
@@ -977,11 +1185,12 @@ class LabelMakerPro:
 
         try:
             chunk_size = (len(all_imgs) + num_parts - 1) // num_parts
-            t_classes = {int(k): v for k, v in task.get("classes", {0:"object"}).items()}
+            t_classes = {int(k): v for k, v in task.get("classes", {0: "object"}).items()}
 
             for part_idx in range(num_parts):
                 chunk = all_imgs[part_idx * chunk_size : (part_idx + 1) * chunk_size]
-                if not chunk: continue
+                if not chunk:
+                    continue
 
                 ts = datetime.now().strftime("%Y%m%d_%H%M%S")
                 part_dir = Path(self.export_dir.get()) / f"part_{part_idx + 1}_{ts}"
@@ -1000,8 +1209,10 @@ class LabelMakerPro:
 
                 self.write_data_yaml(part_dir, t_classes)
 
-                try: rel_path = part_dir.relative_to(APP_ROOT)
-                except ValueError: rel_path = part_dir
+                try:
+                    rel_path = part_dir.relative_to(APP_ROOT)
+                except ValueError:
+                    rel_path = part_dir
 
                 part_name = f"{task['name']}_p{part_idx + 1}"
                 self.save_task_to_db(part_name, rel_path, "split", classes=t_classes)
@@ -1022,8 +1233,9 @@ class LabelMakerPro:
 
     def import_zip(self):
         paths = filedialog.askopenfilenames(filetypes=[("Zip files", "*.zip")], title="Select one or more YOLO Zips")
-        if not paths: return
-        
+        if not paths:
+            return
+
         imported_count = 0
 
         for p in paths:
@@ -1031,12 +1243,12 @@ class LabelMakerPro:
             ts = datetime.now().strftime("%H%M%S_%f")[:10]
             staging_dir = Path(self.export_dir.get()) / f"staging_{ts}"
             os.makedirs(staging_dir, exist_ok=True)
-            
+
             self.log(f"Unpacking archive: {p.name}...")
             try:
                 with zipfile.ZipFile(p, 'r') as z:
                     z.extractall(staging_dir)
-                
+
                 nested_zips = list(staging_dir.rglob("*.zip"))
                 for nz in nested_zips:
                     try:
@@ -1048,7 +1260,7 @@ class LabelMakerPro:
                         self.log(f"Failed to unpack nested zip {nz.name}: {e}")
 
                 found_yamls = list(staging_dir.rglob("data.yaml")) + list(staging_dir.rglob("dataset.yaml"))
-                
+
                 if not found_yamls:
                     self.log(f"No valid YOLO datasets (missing data.yaml) found in {p.name}")
                     shutil.rmtree(staging_dir, ignore_errors=True)
@@ -1056,7 +1268,7 @@ class LabelMakerPro:
 
                 for yaml_path in found_yamls:
                     base_dir = yaml_path.parent
-                    
+
                     if base_dir == staging_dir:
                         task_name = p.stem
                     else:
@@ -1087,7 +1299,7 @@ class LabelMakerPro:
 
                     src_img_dir = base_dir / "images"
                     src_lbl_dir = base_dir / "labels"
-                    
+
                     if not src_img_dir.exists():
                         loose_images = []
                         for ext in ["*.jpg", "*.jpeg", "*.png"]:
@@ -1095,7 +1307,7 @@ class LabelMakerPro:
                         if not loose_images:
                             self.log(f"Skipping {task_name}: No images found.")
                             continue
-                        
+
                         os.makedirs(src_img_dir, exist_ok=True)
                         for img in loose_images:
                             shutil.move(str(img), str(src_img_dir / img.name))
@@ -1103,23 +1315,25 @@ class LabelMakerPro:
                     final_ts = datetime.now().strftime("%H%M%S_%f")[:10]
                     final_task_dir = Path(self.export_dir.get()) / f"yolo_{final_ts}"
                     os.makedirs(final_task_dir, exist_ok=True)
-                    
+
                     target_img_dir = final_task_dir / "images"
                     target_lbl_dir = final_task_dir / "labels"
                     os.makedirs(target_img_dir, exist_ok=True)
                     os.makedirs(target_lbl_dir, exist_ok=True)
-                    
+
                     for item in src_img_dir.glob("*"):
                         shutil.move(str(item), str(target_img_dir / item.name))
-                        
+
                     if src_lbl_dir.exists():
                         for item in src_lbl_dir.glob("*"):
                             shutil.move(str(item), str(target_lbl_dir / item.name))
 
                     self.write_data_yaml(final_task_dir, task_classes)
 
-                    try: rel_path = final_task_dir.relative_to(APP_ROOT)
-                    except ValueError: rel_path = final_task_dir
+                    try:
+                        rel_path = final_task_dir.relative_to(APP_ROOT)
+                    except ValueError:
+                        rel_path = final_task_dir
 
                     self.save_task_to_db(task_name, rel_path, "import", classes=task_classes)
                     self.log(f"Imported task: {task_name} ({len(task_classes)} classes)")
@@ -1129,7 +1343,7 @@ class LabelMakerPro:
                 self.log(f"YOLO Import Error on {p.name}: {e}")
             finally:
                 shutil.rmtree(staging_dir, ignore_errors=True)
-        
+
         if imported_count > 0:
             messagebox.showinfo("Import Complete", f"Successfully extracted and imported {imported_count} task(s)!")
         self.refresh_task_list()
@@ -1138,57 +1352,59 @@ class LabelMakerPro:
         selected_iids = self.task_tree.selection()
         if not selected_iids:
             return messagebox.showwarning("!", "Select one or more tasks to export.")
-            
+
         if len(selected_iids) == 1:
             idx = int(self.task_tree.item(selected_iids[0])['values'][0])
             task = self.tasks[idx]
             task_path = APP_ROOT / task['path']
-            
+
             file_path = filedialog.asksaveasfilename(
-                defaultextension=".zip", 
+                defaultextension=".zip",
                 initialfile=f"{task['name']}_yolo.zip",
                 filetypes=[("Zip files", "*.zip")]
             )
-            if not file_path: return
+            if not file_path:
+                return
 
             try:
-                classes = {int(k): v for k, v in task.get("classes", {0:"object"}).items()}
+                classes = {int(k): v for k, v in task.get("classes", {0: "object"}).items()}
                 self.write_data_yaml(task_path, classes)
-                
+
                 base_name = str(file_path).replace('.zip', '')
                 shutil.make_archive(base_name, 'zip', task_path)
-                
+
                 self.log(f"Exported YOLO task to: {file_path}")
                 messagebox.showinfo("Export Complete", "Standard YOLO dataset package exported successfully!")
             except Exception as e:
                 self.log(f"YOLO Export Failed: {e}")
                 messagebox.showerror("Export Error", f"Failed to export: {e}")
-                
+
         else:
             out_dir = filedialog.askdirectory(title=f"Select Output Folder for {len(selected_iids)} tasks")
-            if not out_dir: return
-            
+            if not out_dir:
+                return
+
             out_dir = Path(out_dir)
             self.log(f"Starting bulk export of {len(selected_iids)} tasks...")
             success_count = 0
-            
+
             for iid in selected_iids:
                 try:
                     idx = int(self.task_tree.item(iid)['values'][0])
                     task = self.tasks[idx]
                     task_path = APP_ROOT / task['path']
-                    
-                    classes = {int(k): v for k, v in task.get("classes", {0:"object"}).items()}
+
+                    classes = {int(k): v for k, v in task.get("classes", {0: "object"}).items()}
                     self.write_data_yaml(task_path, classes)
-                    
+
                     zip_base_path = out_dir / f"{task['name']}_yolo"
                     shutil.make_archive(str(zip_base_path), 'zip', task_path)
-                    
+
                     success_count += 1
                     self.log(f"Exported: {task['name']}_yolo.zip")
                 except Exception as e:
                     self.log(f"Failed to export '{task['name']}': {e}")
-                    
+
             messagebox.showinfo("Bulk Export Complete", f"Successfully exported {success_count}/{len(selected_iids)} tasks to:\n{out_dir}")
 
     def add_images_to_task(self):
@@ -1199,7 +1415,8 @@ class LabelMakerPro:
             title="Select Image(s) to Add to Dataset",
             filetypes=[("Image files", "*.jpg *.jpeg *.png *.bmp *.webp")]
         )
-        if not file_paths: return
+        if not file_paths:
+            return
 
         images_dir = self.training_session_path / "images"
         labels_dir = self.training_session_path / "labels"
@@ -1218,7 +1435,8 @@ class LabelMakerPro:
             shutil.copy(str(src_p), str(dest_p))
 
             lbl_p = labels_dir / f"{dest_p.stem}.txt"
-            if not lbl_p.exists(): lbl_p.touch()
+            if not lbl_p.exists():
+                lbl_p.touch()
 
             added_paths.append(dest_p)
 
@@ -1245,13 +1463,16 @@ class LabelMakerPro:
 
         if messagebox.askyesno("Delete Image", f"Permanently delete '{img_p.name}' and its labels from disk?"):
             try:
-                if img_p.exists(): os.remove(img_p)
+                if img_p.exists():
+                    os.remove(img_p)
 
                 lbl_p = self.training_session_path / "labels" / f"{img_p.stem}.txt"
-                if lbl_p.exists(): os.remove(lbl_p)
+                if lbl_p.exists():
+                    os.remove(lbl_p)
 
                 sibling_txt = img_p.with_suffix('.txt')
-                if sibling_txt.exists(): os.remove(sibling_txt)
+                if sibling_txt.exists():
+                    os.remove(sibling_txt)
 
                 deleted_name = img_p.name
                 self.image_list.pop(self.current_img_idx)
@@ -1266,6 +1487,7 @@ class LabelMakerPro:
                     self.task_tree.set(selected[0], column="edited", value=now_str)
 
                 if not self.image_list:
+                    self.orig_pil_img = None
                     self.boxes = []
                     self.editor_canvas.delete("all")
                     self.idx_lbl.config(text="0/0")
@@ -1286,7 +1508,7 @@ class LabelMakerPro:
     def refresh_class_dropdown(self):
         values = [f"{k}: {v}" for k, v in self.class_names.items()]
         self.cls_dropdown['values'] = values
-        
+
         if values:
             if self.current_class_id.get() in self.class_names:
                 idx = list(self.class_names.keys()).index(self.current_class_id.get())
@@ -1303,7 +1525,7 @@ class LabelMakerPro:
         if new_name:
             new_id = max(self.class_names.keys()) + 1 if self.class_names else 0
             self.class_names[new_id] = new_name
-            
+
             selected = self.task_tree.selection()
             if selected:
                 idx = int(self.task_tree.item(selected[0])['values'][0])
@@ -1311,16 +1533,17 @@ class LabelMakerPro:
                 self.save_json()
                 if self.training_session_path:
                     self.write_data_yaml(self.training_session_path, self.class_names)
-            
+
             self.current_class_id.set(new_id)
             self.refresh_class_dropdown()
             self.log(f"Class created: {new_id} -> {new_name}")
 
     def delete_class(self):
-        if not self.class_names: return
+        if not self.class_names:
+            return
         curr_id = self.current_class_id.get()
         curr_name = self.class_names.get(curr_id, "Unknown")
-        
+
         if messagebox.askyesno("Delete Class", f"Delete class '{curr_id}: {curr_name}'?"):
             del self.class_names[curr_id]
             selected = self.task_tree.selection()
@@ -1330,14 +1553,14 @@ class LabelMakerPro:
                 self.save_json()
                 if self.training_session_path:
                     self.write_data_yaml(self.training_session_path, self.class_names)
-            
+
             original_len = len(self.boxes)
             self.boxes = [b for b in self.boxes if int(b[0]) != curr_id]
             if len(self.boxes) < original_len:
                 self.is_dirty = True
                 self.save_boxes()
                 self.redraw()
-            
+
             self.refresh_class_dropdown()
             self.log(f"Class deleted: {curr_name}")
 
@@ -1382,20 +1605,21 @@ class LabelMakerPro:
     def refresh_task_list(self):
         for item in self.task_tree.get_children():
             self.task_tree.delete(item)
-            
+
         for i, task in enumerate(self.tasks):
-            t_weight = task.get('weight', 1) 
+            t_weight = task.get('weight', 1)
             self.task_tree.insert("", "end", values=(
-                i, 
-                task['name'], 
-                f"{t_weight}x", 
-                task.get('date', "N/A"), 
+                i,
+                task['name'],
+                f"{t_weight}x",
+                task.get('date', "N/A"),
                 task.get('edited', "N/A")
             ))
 
     def set_task_weight(self):
         selected = self.task_tree.selection()
-        if not selected: return
+        if not selected:
+            return
         new_w = tk.simpledialog.askinteger("Weight", "Enter multiplier (1-50):", initialvalue=1, minvalue=1, maxvalue=50)
         if new_w:
             for iid in selected:
@@ -1407,33 +1631,35 @@ class LabelMakerPro:
 
     def on_task_select(self, event):
         selected = self.task_tree.selection()
-        if not selected: return
-        
+        if not selected:
+            return
+
         idx = int(self.task_tree.item(selected[0])['values'][0])
         task = self.tasks[idx]
         self.training_session_path = APP_ROOT / task['path']
-        
+
         if "classes" in task:
             self.class_names = {int(k): v for k, v in task["classes"].items()}
         else:
             self.class_names = {0: "object"}
-            
+
         self.refresh_class_dropdown()
         self.update_stats()
         self.load_previews()
 
     def rename_task(self):
         selected_iids = self.task_tree.selection()
-        if not selected_iids: return
-        
+        if not selected_iids:
+            return
+
         idx = int(self.task_tree.item(selected_iids[0])['values'][0])
         old_name = self.tasks[idx]['name']
         new_name = tk.simpledialog.askstring("Rename", "New task name:", initialvalue=old_name)
-        
+
         if new_name:
             self.tasks[idx]['name'] = new_name
             self.tasks[idx]['edited'] = datetime.now().strftime("%Y-%m-%d %H:%M")
-            self.save_json() 
+            self.save_json()
             self.refresh_task_list()
 
     def delete_task(self):
@@ -1453,12 +1679,13 @@ class LabelMakerPro:
                     except Exception as e:
                         self.log(f"Disk Delete Error: {e}")
                     self.tasks.pop(idx)
-            
+
             self.save_json()
             self.refresh_task_list()
-            
+
             if self.training_session_path and not self.training_session_path.exists():
                 self.training_session_path = None
+                self.orig_pil_img = None
                 self.image_list = []
                 self.boxes = []
                 self.editor_canvas.delete("all")
@@ -1466,45 +1693,157 @@ class LabelMakerPro:
 
     def remove_selected_video(self):
         selection = self.v_listbox.curselection()
-        if not selection: return
+        if not selection:
+            return
         for index in reversed(selection):
             self.video_files.pop(index)
             self.v_listbox.delete(index)
 
+    # ==========================================
+    # HYPERPARAMETERS: ADD, EDIT & DELETE
+    # ==========================================
     def build_scrollable_hyper_tab(self):
-        self.hyper_canvas = tk.Canvas(self.hyper_tab)
+        self.hyper_canvas = tk.Canvas(self.hyper_tab, highlightthickness=0)
         scrollbar = ttk.Scrollbar(self.hyper_tab, orient="vertical", command=self.hyper_canvas.yview)
         self.scrollable_frame = tk.Frame(self.hyper_canvas)
 
-        self.scrollable_frame.bind("<Configure>", lambda e: self.hyper_canvas.configure(scrollregion=self.hyper_canvas.bbox("all")))
+        self.scrollable_frame.bind(
+            "<Configure>",
+            lambda e: self.hyper_canvas.configure(scrollregion=self.hyper_canvas.bbox("all"))
+        )
         self.hyper_canvas.create_window((0, 0), window=self.scrollable_frame, anchor="nw")
         self.hyper_canvas.configure(yscrollcommand=scrollbar.set)
-        self.hyper_tab.bind_all("<MouseWheel>", lambda e: self.hyper_canvas.yview_scroll(int(-1*(e.delta/120)), "units"))
 
-        stats_frame = tk.LabelFrame(self.scrollable_frame, text="Dataset Distribution", padx=10, pady=10)
-        stats_frame.pack(fill="x", padx=10, pady=5)
+        # Scope wheel scrolling exclusively to Hyperparams tab so it never hijacks Canvas Zoom
+        def _on_hyper_wheel(event):
+            self.hyper_canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
+
+        self.hyper_canvas.bind("<Enter>", lambda e: self.hyper_canvas.bind_all("<MouseWheel>", _on_hyper_wheel))
+        self.hyper_canvas.bind("<Leave>", lambda e: self.hyper_canvas.unbind_all("<MouseWheel>"))
+
+        stats_frame = tk.LabelFrame(self.scrollable_frame, text="Dataset Distribution", padx=10, pady=8)
+        stats_frame.pack(fill="x", padx=8, pady=5)
 
         tk.Label(stats_frame, text="Train/Val Split Ratio:").pack(side="left")
-        split_slider = tk.Scale(stats_frame, from_=0.5, to_=0.95, resolution=0.05, 
+        split_slider = tk.Scale(stats_frame, from_=0.5, to_=0.95, resolution=0.05,
                                 orient="horizontal", variable=self.train_split_ratio, command=self.update_stats)
         split_slider.pack(side="left", fill="x", expand=True, padx=5)
 
         self.stats_lbl = tk.Label(stats_frame, text="Total: 0 | Train: 0 | Val: 0", fg="#3498db", font=("Arial", 9, "bold"))
-        self.stats_lbl.pack(fill="x", pady=5)
+        self.stats_lbl.pack(fill="x", pady=3)
 
-        tk.Label(self.scrollable_frame, text="YOLO Hyperparameters", font=("Arial", 10, "bold")).pack(pady=10)
-        grid_f = tk.Frame(self.scrollable_frame)
-        grid_f.pack(padx=20)
-        for i, (name, var) in enumerate(self.param_vars.items()):
-            tk.Label(grid_f, text=f"{name}:").grid(row=i, column=0, sticky="e", padx=5, pady=4)
-            tk.Entry(grid_f, textvariable=var, width=15).grid(row=i, column=1, pady=4)
+        # Add New Hyperparameter Box
+        add_frame = tk.LabelFrame(self.scrollable_frame, text="Add / Update Hyperparameter", padx=8, pady=6)
+        add_frame.pack(fill="x", padx=8, pady=4)
+
+        self.new_param_key = ttk.Combobox(add_frame, values=COMMON_HYPERPARAM_SUGGESTIONS, width=15)
+        self.new_param_key.pack(side="left", padx=(0, 4))
+        self.new_param_key.set("hsv_h")
+
+        self.new_param_val = tk.Entry(add_frame, width=11)
+        self.new_param_val.pack(side="left", padx=4)
+        self.new_param_val.insert(0, "0.015")
+        self.new_param_val.bind("<Return>", lambda e: self.add_hyperparam())
+
+        tk.Button(add_frame, text="+ Add", bg="#27ae60", fg="white", font=("Arial", 8, "bold"),
+                  command=self.add_hyperparam).pack(side="left", padx=(4, 2))
+        tk.Button(add_frame, text="↺ Reset", bg="#7f8c8d", fg="white", font=("Arial", 8, "bold"),
+                  command=self.reset_hyperparams).pack(side="right", padx=2)
+
+        # Active Hyperparameters List (Editable Key, Editable Value, Delete Button)
+        list_header = tk.Frame(self.scrollable_frame)
+        list_header.pack(fill="x", padx=12, pady=(6, 2))
+        tk.Label(list_header, text="Parameter Name", font=("Arial", 8, "bold"), width=16, anchor="w").pack(side="left")
+        tk.Label(list_header, text="Value", font=("Arial", 8, "bold"), width=14, anchor="w").pack(side="left", padx=(6, 0))
+        tk.Label(list_header, text="Del", font=("Arial", 8, "bold"), width=4).pack(side="right")
+
+        self.hyper_list_container = tk.Frame(self.scrollable_frame)
+        self.hyper_list_container.pack(fill="x", padx=10, pady=2)
+
+        self.rebuild_hyperparam_rows(self.train_params)
 
         self.hyper_canvas.pack(side="left", fill="both", expand=True)
         scrollbar.pack(side="right", fill="y")
-        
+
+    def rebuild_hyperparam_rows(self, params_dict):
+        for row in self.hyper_rows:
+            row["row_frame"].destroy()
+        self.hyper_rows.clear()
+
+        for k, v in params_dict.items():
+            self._insert_hyperparam_row(k, v)
+
+        self.scrollable_frame.update_idletasks()
+        self.hyper_canvas.configure(scrollregion=self.hyper_canvas.bbox("all"))
+
+    def _insert_hyperparam_row(self, key_str, val_str):
+        row_frame = tk.Frame(self.hyper_list_container)
+        row_frame.pack(fill="x", pady=2)
+
+        key_var = tk.StringVar(value=str(key_str))
+        val_var = tk.StringVar(value=str(val_str))
+
+        key_entry = tk.Entry(row_frame, textvariable=key_var, width=17, font=("Consolas", 9))
+        key_entry.pack(side="left", padx=(0, 6))
+
+        val_entry = tk.Entry(row_frame, textvariable=val_var, width=15, font=("Consolas", 9))
+        val_entry.pack(side="left", padx=(0, 6))
+
+        row_record = {"key_var": key_var, "val_var": val_var, "row_frame": row_frame}
+
+        del_btn = tk.Button(
+            row_frame,
+            text="✕",
+            bg="#c0392b",
+            fg="white",
+            font=("Arial", 8, "bold"),
+            width=3,
+            command=lambda r=row_record: self.delete_hyperparam(r)
+        )
+        del_btn.pack(side="right")
+
+        self.hyper_rows.append(row_record)
+
+    def add_hyperparam(self):
+        k = self.new_param_key.get().strip()
+        v = self.new_param_val.get().strip()
+        if not k:
+            return messagebox.showwarning("Warning", "Enter a hyperparameter name first.")
+        if v == "":
+            return messagebox.showwarning("Warning", f"Enter a value for '{k}'.")
+
+        # If parameter already exists, update its value in place
+        for row in self.hyper_rows:
+            if row["key_var"].get().strip() == k:
+                row["val_var"].set(v)
+                self.log(f"Updated hyperparameter: {k} = {v}")
+                return
+
+        self._insert_hyperparam_row(k, v)
+        self.scrollable_frame.update_idletasks()
+        self.hyper_canvas.configure(scrollregion=self.hyper_canvas.bbox("all"))
+        self.hyper_canvas.yview_moveto(1.0)
+        self.log(f"Added hyperparameter: {k} = {v}")
+
+    def delete_hyperparam(self, row_record):
+        k = row_record["key_var"].get().strip()
+        if row_record in self.hyper_rows:
+            self.hyper_rows.remove(row_record)
+        row_record["row_frame"].destroy()
+        self.scrollable_frame.update_idletasks()
+        self.hyper_canvas.configure(scrollregion=self.hyper_canvas.bbox("all"))
+        if k:
+            self.log(f"Removed hyperparameter: {k}")
+
+    def reset_hyperparams(self):
+        if messagebox.askyesno("Reset Hyperparameters", "Restore default YOLO hyperparameters?"):
+            self.rebuild_hyperparam_rows(DEFAULT_TRAIN_PARAMS)
+            self.log("Hyperparameters reset to defaults.")
+
     def update_stats(self, *args):
         selected_iids = self.task_tree.selection()
-        if not selected_iids: return
+        if not selected_iids:
+            return
         total_count = 0
         for iid in selected_iids:
             actual_idx = int(self.task_tree.item(iid)['values'][0])
@@ -1513,20 +1852,21 @@ class LabelMakerPro:
             if img_dir.exists():
                 for ext in ["*.jpg", "*.jpeg", "*.png"]:
                     total_count += len(list(img_dir.glob(ext)))
-                
+
         ratio = self.train_split_ratio.get()
         train_count = int(total_count * ratio)
         self.stats_lbl.config(text=f"Total: {total_count} | Train: {train_count} | Val: {total_count - train_count}")
 
     def save_boxes(self):
-        if not self.image_list or not self.training_session_path: return
+        if not self.image_list or not self.training_session_path:
+            return
         img_p = self.image_list[self.current_img_idx]
-        dw, dh = 1.0 / self.canvas_w, 1.0 / self.canvas_h
-        
+        dw, dh = 1.0 / self.base_w, 1.0 / self.base_h
+
         labels_dir = self.training_session_path / "labels"
         os.makedirs(labels_dir, exist_ok=True)
         txt_p = labels_dir / f"{img_p.stem}.txt"
-        
+
         with open(txt_p, 'w', encoding='utf-8') as f:
             for cls, x1, y1, x2, y2 in self.boxes:
                 cx, cy = ((x1 + x2) / 2.0) * dw, ((y1 + y2) / 2.0) * dh
@@ -1534,7 +1874,7 @@ class LabelMakerPro:
                 cx, cy = max(0, min(cx, 1)), max(0, min(cy, 1))
                 nw, nh = max(0, min(nw, 1)), max(0, min(nh, 1))
                 f.write(f"{int(cls)} {cx:.6f} {cy:.6f} {nw:.6f} {nh:.6f}\n")
-        
+
         if self.is_dirty:
             selected = self.task_tree.selection()
             if selected:
@@ -1553,49 +1893,83 @@ class LabelMakerPro:
         self.current_class_id.set(int(self.cls_dropdown.get().split(":")[0]))
 
     def on_button_press(self, event):
+        if not self.orig_pil_img:
+            return
         self.save_snapshot()
+
+        # Check resize handles in canvas space (always 10px hit target regardless of zoom)
         for i, (cls, x1, y1, x2, y2) in enumerate(self.boxes):
-            if abs(event.x - x2) < 10 and abs(event.y - y2) < 10:
+            _, cy1 = self.img_to_canvas(min(x1, x2), min(y1, y2))
+            cx2, cy2 = self.img_to_canvas(max(x1, x2), max(y1, y2))
+            if abs(event.x - cx2) < 10 and abs(event.y - cy2) < 10:
                 self.selected_box_idx, self.resizing = i, True
                 return
-        self.start_x, self.start_y = event.x, event.y
-        self.drawing_box = self.editor_canvas.create_rectangle(self.start_x, self.start_y, event.x, event.y, outline="cyan", width=2)
+
+        self.start_cx, self.start_cy = event.x, event.y
+        self.drawing_box = self.editor_canvas.create_rectangle(
+            self.start_cx, self.start_cy, event.x, event.y, outline="cyan", width=2
+        )
 
     def on_move_press(self, event):
+        self.mouse_in_canvas = True
+        self.last_mouse_pos = (event.x, event.y)
+
         if self.resizing:
+            ix, iy = self.canvas_to_img(event.x, event.y)
+            ix = max(0.0, min(ix, float(self.base_w)))
+            iy = max(0.0, min(iy, float(self.base_h)))
             cls, x1, y1, _, _ = self.boxes[self.selected_box_idx]
-            self.boxes[self.selected_box_idx] = [cls, x1, y1, event.x, event.y]
+            self.boxes[self.selected_box_idx] = [cls, x1, y1, ix, iy]
             self.redraw()
         elif self.drawing_box:
-            self.editor_canvas.coords(self.drawing_box, self.start_x, self.start_y, event.x, event.y)
+            self.editor_canvas.coords(self.drawing_box, self.start_cx, self.start_cy, event.x, event.y)
+
+        self.update_crosshair(event.x, event.y)
 
     def on_button_release(self, event):
         if self.resizing:
             self.resizing = False
+            cls, x1, y1, x2, y2 = self.boxes[self.selected_box_idx]
+            self.boxes[self.selected_box_idx] = [cls, min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)]
+            self.is_dirty = True
+            self.redraw()
             self.save_boxes()
         elif self.drawing_box:
             self.editor_canvas.delete(self.drawing_box)
             self.drawing_box = None
 
-            x1 = max(0, min(self.start_x, self.canvas_w))
-            y1 = max(0, min(self.start_y, self.canvas_h))
-            x2 = max(0, min(event.x, self.canvas_w))
-            y2 = max(0, min(event.y, self.canvas_h))
-            
-            w = abs(x2 - x1)
-            h = abs(y2 - y1)
-            
-            if w > 5 and h > 5:
-                self.boxes.append([self.current_class_id.get(), x1, y1, x2, y2])
+            ix1, iy1 = self.canvas_to_img(self.start_cx, self.start_cy)
+            ix2, iy2 = self.canvas_to_img(event.x, event.y)
+
+            ix1 = max(0.0, min(ix1, float(self.base_w)))
+            iy1 = max(0.0, min(iy1, float(self.base_h)))
+            ix2 = max(0.0, min(ix2, float(self.base_w)))
+            iy2 = max(0.0, min(iy2, float(self.base_h)))
+
+            screen_w = abs(event.x - self.start_cx)
+            screen_h = abs(event.y - self.start_cy)
+
+            if screen_w > 5 and screen_h > 5 and abs(ix2 - ix1) > 1 and abs(iy2 - iy1) > 1:
+                self.boxes.append([
+                    self.current_class_id.get(),
+                    min(ix1, ix2), min(iy1, iy2),
+                    max(ix1, ix2), max(iy1, iy2)
+                ])
+                self.is_dirty = True
                 self.redraw()
                 self.save_boxes()
             else:
                 self.redraw()
 
+        self.update_crosshair(event.x, event.y)
+
     def on_right_click(self, event):
+        if not self.orig_pil_img:
+            return
         self.save_snapshot()
+        ix, iy = self.canvas_to_img(event.x, event.y)
         for i, (cls, x1, y1, x2, y2) in enumerate(self.boxes):
-            if min(x1, x2) < event.x < max(x1, x2) and min(y1, y2) < event.y < max(y1, y2):
+            if min(x1, x2) <= ix <= max(x1, x2) and min(y1, y2) <= iy <= max(y1, y2):
                 self.boxes.pop(i)
                 self.is_dirty = True
                 self.redraw()
@@ -1605,28 +1979,42 @@ class LabelMakerPro:
     def redraw(self):
         self.editor_canvas.delete("box")
         for i, (cls, x1, y1, x2, y2) in enumerate(self.boxes):
+            cx1, cy1 = self.img_to_canvas(min(x1, x2), min(y1, y2))
+            cx2, cy2 = self.img_to_canvas(max(x1, x2), max(y1, y2))
+
             color = self.class_colors[int(cls) % len(self.class_colors)]
-            self.editor_canvas.create_rectangle(x1, y1, x2, y2, outline=color, width=2, tags="box")
-            
-            h_size = 6 
-            self.editor_canvas.create_rectangle(x2-h_size, y2-h_size, x2+h_size, y2+h_size, 
-                                                fill="white", outline="black", tags="box")
-            
+            self.editor_canvas.create_rectangle(cx1, cy1, cx2, cy2, outline=color, width=2, tags="box")
+
+            h_size = 5
+            self.editor_canvas.create_rectangle(
+                cx2 - h_size, cy2 - h_size, cx2 + h_size, cy2 + h_size,
+                fill="white", outline="black", tags="box"
+            )
+
             cls_name = self.class_names.get(int(cls), f"Class {int(cls)}")
-            self.editor_canvas.create_text(x1, y1-10, text=f"{cls_name}", 
-                                           fill=color, tags="box", anchor="sw", font=("Arial", 10, "bold"))
+            self.editor_canvas.create_text(
+                cx1, cy1 - 8, text=f"{cls_name}",
+                fill=color, tags="box", anchor="sw", font=("Arial", 10, "bold")
+            )
+
+        if self.mouse_in_canvas:
+            self.editor_canvas.tag_raise("crosshair")
 
     def start_training(self):
         selected_iids = self.task_tree.selection()
         if not selected_iids:
             return messagebox.showwarning("!", "Select one or more tasks.")
-        
+
         model_pt = self.model_path.get()
         cleaned_params = {}
         auto_rect = False
 
-        for k, v in self.param_vars.items():
-            val = v.get().strip()
+        for row in self.hyper_rows:
+            k = row["key_var"].get().strip()
+            val = row["val_var"].get().strip()
+            if not k:
+                continue
+
             if k == "device" and "," in val:
                 cleaned_params[k] = val
             elif k == "imgsz":
@@ -1713,11 +2101,13 @@ class LabelMakerPro:
                 self.train_proc = None
                 self._finalize_training_state()
                 self.log("Training terminated.")
-  
+
     def autolabel_current_view(self):
-        if not self.image_list: return messagebox.showwarning("!", "No image loaded to label.")
+        if not self.image_list:
+            return messagebox.showwarning("!", "No image loaded to label.")
         model_p = self.autolabel_model_path.get()
-        if not model_p or not os.path.exists(model_p): return messagebox.showerror("Error", "Select a valid Inference Model (.pt).")
+        if not model_p or not os.path.exists(model_p):
+            return messagebox.showerror("Error", "Select a valid Inference Model (.pt).")
 
         try:
             self.save_snapshot()
@@ -1729,7 +2119,7 @@ class LabelMakerPro:
 
             self.boxes = []
             updated_classes = False
-            
+
             for box in results.boxes:
                 cls = int(box.cls[0])
                 # Strict filtering: ignore any class ID not defined in this task
@@ -1739,11 +2129,11 @@ class LabelMakerPro:
                 if self.class_names[cls] == "object":
                     self.class_names[cls] = model.names.get(cls, "object")
                     updated_classes = True
-                    
-                xyxy = box.xyxy[0].tolist() 
-                orig_w, orig_h = results.orig_shape 
-                scale_x = self.canvas_w / orig_h
-                scale_y = self.canvas_h / orig_w
+
+                xyxy = box.xyxy[0].tolist()
+                orig_h, orig_w = results.orig_shape
+                scale_x = self.base_w / orig_w
+                scale_y = self.base_h / orig_h
 
                 x1, y1 = xyxy[0] * scale_x, xyxy[1] * scale_y
                 x2, y2 = xyxy[2] * scale_x, xyxy[3] * scale_y
@@ -1759,6 +2149,7 @@ class LabelMakerPro:
                     if self.training_session_path:
                         self.write_data_yaml(self.training_session_path, self.class_names)
 
+            self.is_dirty = True
             self.redraw()
             self.save_boxes()
             self.log("Spot-labeling complete.")
@@ -1781,22 +2172,29 @@ class LabelMakerPro:
             self.show_image()
             self.log(f"Loaded {len(self.image_list)} images from task.")
         else:
+            self.orig_pil_img = None
+            self.editor_canvas.delete("all")
+            self.idx_lbl.config(text="0/0")
             self.log("No images found in images/ directory.")
 
     def show_image(self):
-        if not self.image_list: return
+        if not self.image_list:
+            return
         img_p = self.image_list[self.current_img_idx]
 
         with Image.open(img_p) as img_file:
-            img = img_file.copy()
+            self.orig_pil_img = img_file.convert("RGB")
 
-        self.canvas_w = 800
-        self.canvas_h = int(img.height * (800 / img.width))
-        self.tk_img = ImageTk.PhotoImage(img.resize((self.canvas_w, self.canvas_h)))
-        self.editor_canvas.config(width=self.canvas_w, height=self.canvas_h)
-        self.editor_canvas.create_image(0, 0, anchor="nw", image=self.tk_img)
+        self.base_w = 800
+        self.base_h = int(self.orig_pil_img.height * (800 / self.orig_pil_img.width))
+        self.zoom_level = 1.0
+        self.pan_x = 0.0
+        self.pan_y = 0.0
+        if hasattr(self, "zoom_lbl"):
+            self.zoom_lbl.config(text="100%")
+
         self.boxes = []
-        
+
         txt_p = (self.training_session_path / "labels" / f"{img_p.stem}.txt")
         updated_classes = False
         if txt_p.exists():
@@ -1808,12 +2206,12 @@ class LabelMakerPro:
                         if c not in self.class_names:
                             self.class_names[c] = f"class_{c}"
                             updated_classes = True
-                    
+
                         c, cx, cy, nw, nh = map(float, parts)
-                        x1, y1 = (cx-nw/2)*self.canvas_w, (cy-nh/2)*self.canvas_h
-                        x2, y2 = (cx+nw/2)*self.canvas_w, (cy+nh/2)*self.canvas_h
+                        x1, y1 = (cx - nw / 2) * self.base_w, (cy - nh / 2) * self.base_h
+                        x2, y2 = (cx + nw / 2) * self.base_w, (cy + nh / 2) * self.base_h
                         self.boxes.append([c, x1, y1, x2, y2])
-                    
+
         if updated_classes:
             self.refresh_class_dropdown()
             selected = self.task_tree.selection()
@@ -1823,22 +2221,22 @@ class LabelMakerPro:
                 self.save_json()
                 self.write_data_yaml(self.training_session_path, self.class_names)
 
-        self.redraw()
+        self.render_canvas()
         self.is_dirty = False
         self.idx_lbl.config(text=f"{self.current_img_idx+1}/{len(self.image_list)}")
 
-    def next_img(self): 
-        if self.current_img_idx < len(self.image_list)-1: 
+    def next_img(self):
+        if self.current_img_idx < len(self.image_list) - 1:
             self.save_boxes()
             self.current_img_idx += 1
             self.show_image()
-    
-    def prev_img(self): 
-        if self.current_img_idx > 0: 
+
+    def prev_img(self):
+        if self.current_img_idx > 0:
             self.save_boxes()
             self.current_img_idx -= 1
             self.show_image()
-    
+
     def browse_model(self):
         init_dir = self.model_dir.get() if Path(self.model_dir.get()).exists() else None
         p = filedialog.askopenfilename(initialdir=init_dir, filetypes=[("YOLO Model", "*.pt")])
@@ -1876,8 +2274,11 @@ class LabelMakerPro:
     def undo(self):
         if self.undo_stack:
             self.boxes = self.undo_stack.pop()
+            self.is_dirty = True
             self.redraw()
+            self.save_boxes()
             self.log("Undo performed.")
+
 
 if __name__ == "__main__":
     freeze_support()
