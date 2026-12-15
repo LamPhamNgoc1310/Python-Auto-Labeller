@@ -222,7 +222,7 @@
         "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20260910_101842_part1",
         "date": "2026-09-10 10:26",
         "type": "extracted_part",
-        "edited": "2026-09-14 16:03",
+        "edited": "2026-11-12 16:07",
         "classes": {
             "0": "machine"
         }
@@ -232,7 +232,7 @@
         "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20260910_101842_part2",
         "date": "2026-09-10 10:26",
         "type": "extracted_part",
-        "edited": "2026-09-10 16:02",
+        "edited": "2026-11-04 18:32",
         "classes": {
             "0": "machine"
         }
@@ -242,7 +242,7 @@
         "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20260910_101842_part3",
         "date": "2026-09-10 10:26",
         "type": "extracted_part",
-        "edited": "2026-09-11 10:01",
+        "edited": "2026-11-04 18:35",
         "classes": {
             "0": "machine"
         }
@@ -262,136 +262,507 @@
         "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20260910_101842_part5",
         "date": "2026-09-10 10:26",
         "type": "extracted_part",
-        "edited": "2026-09-14 15:19",
+        "edited": "2026-11-05 11:17",
         "classes": {
-            "0": "person",
-            "1": "bicycle",
-            "2": "car",
-            "3": "motorcycle",
-            "4": "airplane",
-            "5": "bus",
-            "6": "train",
-            "7": "truck",
-            "8": "boat",
-            "9": "traffic light",
-            "10": "fire hydrant",
-            "11": "stop sign",
-            "12": "parking meter",
-            "13": "bench",
-            "14": "bird",
-            "15": "cat",
-            "16": "dog",
-            "17": "horse",
-            "18": "sheep",
-            "19": "cow",
-            "20": "elephant",
-            "21": "bear",
-            "22": "zebra",
-            "23": "giraffe",
-            "24": "backpack",
-            "25": "umbrella",
-            "26": "handbag",
-            "27": "tie",
-            "28": "suitcase",
-            "29": "frisbee",
-            "30": "skis",
-            "31": "snowboard",
-            "32": "sports ball",
-            "33": "kite",
-            "34": "baseball bat",
-            "35": "baseball glove",
-            "36": "skateboard",
-            "37": "surfboard",
-            "38": "tennis racket",
-            "39": "bottle",
-            "40": "wine glass",
-            "41": "cup",
-            "42": "fork",
-            "43": "knife",
-            "44": "spoon",
-            "45": "bowl",
-            "46": "banana",
-            "47": "apple",
-            "48": "sandwich",
-            "49": "orange",
-            "50": "broccoli",
-            "51": "carrot",
-            "52": "hot dog",
-            "53": "pizza",
-            "54": "donut",
-            "55": "cake",
-            "56": "chair",
-            "57": "couch",
-            "58": "potted plant",
-            "59": "bed",
-            "60": "dining table",
-            "61": "toilet",
-            "62": "tv",
-            "63": "laptop",
-            "64": "mouse",
-            "65": "remote",
-            "66": "keyboard",
-            "67": "cell phone",
-            "68": "microwave",
-            "69": "oven",
-            "70": "toaster",
-            "71": "sink",
-            "72": "refrigerator",
-            "73": "book",
-            "74": "clock",
-            "75": "vase",
-            "76": "scissors",
-            "77": "teddy bear",
-            "78": "hair drier",
-            "79": "toothbrush"
+            "0": "machine"
         }
-    },
-    {
-        "name": "extracted_20260923_164828",
-        "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20260923_164828",
-        "date": "2026-09-23 16:48",
-        "type": "extracted",
-        "edited": "2026-09-23 16:48",
-        "classes": {}
     },
     {
         "name": "extracted_20260928_134349_part1",
         "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20260928_134349_part1",
         "date": "2026-09-28 14:11",
         "type": "extracted_part",
-        "edited": "2026-09-28 16:07",
+        "edited": "2026-11-05 16:30",
         "classes": {
             "0": "machine"
-        }
+        },
+        "weight": 1
     },
     {
         "name": "extracted_20260928_134349_part2",
         "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20260928_134349_part2",
         "date": "2026-09-28 14:11",
         "type": "extracted_part",
-        "edited": "2026-09-29 14:59",
+        "edited": "2026-11-05 16:32",
+        "classes": {
+            "0": "machine"
+        },
+        "weight": 1
+    },
+    {
+        "name": "extracted_20260928_134349_part3_yolo_yolo",
+        "path": "export\\yolo_155252_447",
+        "date": "2026-09-30 15:52",
+        "type": "import",
+        "edited": "2026-11-05 16:34",
+        "classes": {
+            "0": "machine"
+        },
+        "weight": 1
+    },
+    {
+        "name": "extracted_20260928_134349_part4_yolo_yolo",
+        "path": "export\\yolo_155252_581",
+        "date": "2026-09-30 15:52",
+        "type": "import",
+        "edited": "2026-11-12 17:37",
+        "classes": {
+            "0": "machine"
+        },
+        "weight": 1
+    },
+    {
+        "name": "extracted_20261103_131201_part1",
+        "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20261103_131201_part1",
+        "date": "2026-11-03 13:23",
+        "type": "extracted_part",
+        "edited": "2026-11-12 17:37",
+        "classes": {
+            "0": "machine"
+        },
+        "weight": 1
+    },
+    {
+        "name": "extracted_20261103_131201_part2",
+        "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20261103_131201_part2",
+        "date": "2026-11-03 13:23",
+        "type": "extracted_part",
+        "edited": "2026-11-12 17:37",
+        "classes": {
+            "0": "machine"
+        },
+        "weight": 1
+    },
+    {
+        "name": "extracted_20261103_131201_part3",
+        "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20261103_131201_part3",
+        "date": "2026-11-03 13:23",
+        "type": "extracted_part",
+        "edited": "2026-11-12 17:37",
+        "classes": {
+            "0": "machine"
+        },
+        "weight": 1
+    },
+    {
+        "name": "extracted_20261103_131201_part4",
+        "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20261103_131201_part4",
+        "date": "2026-11-03 13:23",
+        "type": "extracted_part",
+        "edited": "2026-11-12 17:36",
         "classes": {
             "0": "machine"
         }
     },
     {
-        "name": "extracted_20260928_134349_part3",
-        "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20260928_134349_part3",
-        "date": "2026-09-28 14:11",
-        "type": "extracted_part",
-        "edited": "2026-09-28 15:05",
+        "name": "HondaHNStep2_low2",
+        "path": "export\\yolo_151337_279",
+        "date": "2026-11-12 15:13",
+        "type": "import",
+        "edited": "2026-12-12 15:21",
         "classes": {
-            "0": "machine"
+            "0": "hang"
         }
     },
     {
-        "name": "extracted_20260928_134349_part4",
-        "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20260928_134349_part4",
-        "date": "2026-09-28 14:11",
-        "type": "extracted_part",
-        "edited": "2026-09-28 14:18",
+        "name": "HondaHNStep2_low1",
+        "path": "export\\yolo_151338_375",
+        "date": "2026-11-12 15:13",
+        "type": "import",
+        "edited": "2026-12-12 14:00",
         "classes": {
-            "0": "machine"
+            "0": "hang"
+        }
+    },
+    {
+        "name": "HondaHNStep2_special",
+        "path": "export\\yolo_151338_918",
+        "date": "2026-11-12 15:13",
+        "type": "import",
+        "edited": "2026-12-12 14:08",
+        "classes": {
+            "0": "hang"
+        }
+    },
+    {
+        "name": "HondaHNStep2_medium",
+        "path": "export\\yolo_151340_179",
+        "date": "2026-11-12 15:13",
+        "type": "import",
+        "edited": "2026-12-14 17:56",
+        "classes": {
+            "0": "hang"
+        }
+    },
+    {
+        "name": "train_kd_hau_p1",
+        "path": "export\\part_1_20261119_170641",
+        "date": "2026-11-19 17:06",
+        "type": "split",
+        "edited": "2026-11-20 10:01",
+        "classes": {
+            "0": "shelf"
+        }
+    },
+    {
+        "name": "train_kd_hau_p2",
+        "path": "export\\part_2_20261119_170642",
+        "date": "2026-11-19 17:06",
+        "type": "split",
+        "edited": "2026-11-19 17:48",
+        "classes": {
+            "0": "shelf"
+        }
+    },
+    {
+        "name": "train_kd_hau_p3",
+        "path": "export\\part_3_20261119_170643",
+        "date": "2026-11-19 17:06",
+        "type": "split",
+        "edited": "2026-11-19 17:51",
+        "classes": {
+            "0": "shelf"
+        }
+    },
+    {
+        "name": "train_kd_hau_p4",
+        "path": "export\\part_4_20261119_170645",
+        "date": "2026-11-19 17:06",
+        "type": "split",
+        "edited": "2026-11-19 17:51",
+        "classes": {
+            "0": "shelf"
+        }
+    },
+    {
+        "name": "train_kd_hau_p5",
+        "path": "export\\part_5_20261119_170646",
+        "date": "2026-11-19 17:06",
+        "type": "split",
+        "edited": "2026-11-19 17:52",
+        "classes": {
+            "0": "shelf"
+        }
+    },
+    {
+        "name": "train_kd_hau_p6",
+        "path": "export\\part_6_20261119_170647",
+        "date": "2026-11-19 17:06",
+        "type": "split",
+        "edited": "2026-11-19 17:52",
+        "classes": {
+            "0": "shelf"
+        }
+    },
+    {
+        "name": "train_kd_hau_p7",
+        "path": "export\\part_7_20261119_170648",
+        "date": "2026-11-19 17:06",
+        "type": "split",
+        "edited": "2026-11-19 17:06",
+        "classes": {
+            "0": "object"
+        }
+    },
+    {
+        "name": "train_kd_hau_p8",
+        "path": "export\\part_8_20261119_170649",
+        "date": "2026-11-19 17:06",
+        "type": "split",
+        "edited": "2026-11-19 17:06",
+        "classes": {
+            "0": "object"
+        }
+    },
+    {
+        "name": "train_kd_hau_p9",
+        "path": "export\\part_9_20261119_170650",
+        "date": "2026-11-19 17:06",
+        "type": "split",
+        "edited": "2026-11-19 17:06",
+        "classes": {
+            "0": "object"
+        }
+    },
+    {
+        "name": "train_kd_hau_p10",
+        "path": "export\\part_10_20261119_170652",
+        "date": "2026-11-19 17:06",
+        "type": "split",
+        "edited": "2026-11-19 17:06",
+        "classes": {
+            "0": "object"
+        }
+    },
+    {
+        "name": "hvn_vp_step3_1",
+        "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20261204_102203_part1",
+        "date": "2026-12-04 10:54",
+        "type": "extracted_part",
+        "edited": "2026-12-12 13:55",
+        "classes": {
+            "0": "shelf"
+        }
+    },
+    {
+        "name": "hvn_vp_step3_2",
+        "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20261204_102203_part2",
+        "date": "2026-12-04 10:54",
+        "type": "extracted_part",
+        "edited": "2026-12-08 16:52",
+        "classes": {
+            "0": "shelf"
+        }
+    },
+    {
+        "name": "hvn_vp_step3_3",
+        "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20261204_102203_part3",
+        "date": "2026-12-04 10:54",
+        "type": "extracted_part",
+        "edited": "2026-12-08 17:16",
+        "classes": {
+            "0": "shelf"
+        }
+    },
+    {
+        "name": "hvn_vp_step3_4",
+        "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20261204_102203_part4",
+        "date": "2026-12-04 10:54",
+        "type": "extracted_part",
+        "edited": "2026-12-08 17:46",
+        "classes": {
+            "0": "object"
+        }
+    },
+    {
+        "name": "hvn_vp_step3_5",
+        "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20261204_102203_part5",
+        "date": "2026-12-04 10:54",
+        "type": "extracted_part",
+        "edited": "2026-12-08 17:48",
+        "classes": {
+            "0": "shelf"
+        }
+    },
+    {
+        "name": "hvn_vp_step3_6",
+        "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20261204_102203_part6",
+        "date": "2026-12-04 10:54",
+        "type": "extracted_part",
+        "edited": "2026-12-09 09:41",
+        "classes": {
+            "0": "shelf"
+        }
+    },
+    {
+        "name": "HondaVPStep3_low",
+        "path": "export\\task_20261204_152520",
+        "date": "2026-12-04 15:25",
+        "type": "manual",
+        "edited": "2026-12-12 14:01",
+        "classes": {
+            "0": "object"
+        }
+    },
+    {
+        "name": "HondaVPStep3_medium",
+        "path": "export\\task_20261204_152530",
+        "date": "2026-12-04 15:25",
+        "type": "manual",
+        "edited": "2026-12-12 14:01",
+        "classes": {
+            "0": "object"
+        }
+    },
+    {
+        "name": "HondaVPStep3_high",
+        "path": "export\\task_20261204_152533",
+        "date": "2026-12-04 15:25",
+        "type": "manual",
+        "edited": "2026-12-12 14:01",
+        "classes": {
+            "0": "object"
+        }
+    },
+    {
+        "name": "HondaVPStep3_special",
+        "path": "export\\task_20261204_152537",
+        "date": "2026-12-04 15:25",
+        "type": "manual",
+        "edited": "2026-12-12 14:01",
+        "classes": {
+            "0": "object"
+        }
+    },
+    {
+        "name": "hvn_vp_step3_7",
+        "path": "export\\merged_20261209_090455",
+        "date": "2026-12-09 09:04",
+        "type": "merge",
+        "edited": "2026-12-14 10:46",
+        "classes": {
+            "0": "hang"
+        },
+        "weight": 1
+    },
+    {
+        "name": "hvn_vp_step3_8",
+        "path": "export\\merged_20261209_090521",
+        "date": "2026-12-09 09:05",
+        "type": "merge",
+        "edited": "2026-12-10 17:55",
+        "classes": {
+            "0": "hang"
+        }
+    },
+    {
+        "name": "hvn_vp_step3_9",
+        "path": "export\\merged_20261209_090544",
+        "date": "2026-12-09 09:05",
+        "type": "merge",
+        "edited": "2026-12-12 11:43",
+        "classes": {
+            "0": "hang"
+        }
+    },
+    {
+        "name": "hvn_vp_step3_10",
+        "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20261209_162417_part1",
+        "date": "2026-12-09 16:24",
+        "type": "extracted_part",
+        "edited": "2026-12-14 17:33",
+        "classes": {
+            "0": "hang"
+        }
+    },
+    {
+        "name": "hvn_vp_step3_11",
+        "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20261209_162417_part2",
+        "date": "2026-12-09 16:24",
+        "type": "extracted_part",
+        "edited": "2026-12-14 17:33",
+        "classes": {
+            "0": "hang"
+        }
+    },
+    {
+        "name": "hvn_vp_step3_12",
+        "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20261209_162417_part3",
+        "date": "2026-12-09 16:24",
+        "type": "extracted_part",
+        "edited": "2026-12-14 17:33",
+        "classes": {
+            "0": "hang"
+        }
+    },
+    {
+        "name": "hvn_vp_step3_13",
+        "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20261209_171028_part1",
+        "date": "2026-12-09 17:18",
+        "type": "extracted_part",
+        "edited": "2026-12-14 17:34",
+        "classes": {
+            "0": "hang"
+        }
+    },
+    {
+        "name": "hvn_vp_step3_14",
+        "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20261209_171028_part2",
+        "date": "2026-12-09 17:18",
+        "type": "extracted_part",
+        "edited": "2026-12-14 17:34",
+        "classes": {
+            "0": "hang"
+        }
+    },
+    {
+        "name": "hvn_vp_step3_15",
+        "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20261209_171028_part3",
+        "date": "2026-12-09 17:18",
+        "type": "extracted_part",
+        "edited": "2026-12-14 17:34",
+        "classes": {
+            "0": "hang"
+        }
+    },
+    {
+        "name": "HondaHNStep2_high_p1",
+        "path": "export\\part_1_20261214_165812",
+        "date": "2026-12-14 16:58",
+        "type": "split",
+        "edited": "2026-12-15 09:37",
+        "classes": {
+            "0": "hang"
+        }
+    },
+    {
+        "name": "HondaHNStep2_high_p2",
+        "path": "export\\part_2_20261214_165816",
+        "date": "2026-12-14 16:58",
+        "type": "split",
+        "edited": "2026-12-15 11:39",
+        "classes": {
+            "0": "hang"
+        }
+    },
+    {
+        "name": "extracted_20261215_092205_part6",
+        "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20261215_092205_part6",
+        "date": "2026-12-15 09:45",
+        "type": "extracted_part",
+        "edited": "2026-12-15 09:45",
+        "classes": {
+            "0": "hang"
+        }
+    },
+    {
+        "name": "extracted_20261215_092205_part7",
+        "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20261215_092205_part7",
+        "date": "2026-12-15 09:45",
+        "type": "extracted_part",
+        "edited": "2026-12-15 09:45",
+        "classes": {
+            "0": "hang"
+        }
+    },
+    {
+        "name": "extracted_20261215_092205_part8",
+        "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20261215_092205_part8",
+        "date": "2026-12-15 09:45",
+        "type": "extracted_part",
+        "edited": "2026-12-15 09:45",
+        "classes": {
+            "0": "hang"
+        }
+    },
+    {
+        "name": "extracted_20261215_092205_part9",
+        "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20261215_092205_part9",
+        "date": "2026-12-15 09:45",
+        "type": "extracted_part",
+        "edited": "2026-12-15 09:45",
+        "classes": {
+            "0": "hang"
+        }
+    },
+    {
+        "name": "extracted_20261215_092205_part10",
+        "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20261215_092205_part10",
+        "date": "2026-12-15 09:45",
+        "type": "extracted_part",
+        "edited": "2026-12-15 09:45",
+        "classes": {
+            "0": "hang"
+        }
+    },
+    {
+        "name": "vinphucstep3",
+        "path": "export\\merged_20261215_141512",
+        "date": "2026-12-15 14:15",
+        "type": "merge",
+        "edited": "2026-12-15 14:18",
+        "classes": {
+            "0": "hang"
         }
     }
 ]

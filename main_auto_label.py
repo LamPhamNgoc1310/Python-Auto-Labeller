@@ -45,7 +45,7 @@ class LabelMakerPro:
         # Ensure base directories exist on launch
         os.makedirs(self.export_dir.get(), exist_ok=True)
         os.makedirs(self.model_dir.get(), exist_ok=True)
-        
+         
         self.db_path = APP_ROOT / "tasks_db.json"
         self.tasks = self.load_tasks_db()
         self.oversample_factor = tk.StringVar(value="1")
@@ -73,32 +73,33 @@ class LabelMakerPro:
         self.resizing = False
         self.train_proc = None
 
-        # --- Hyperparameters ---
+        # --- Hyperparameters (Windows WDDM VRAM-safe defaults) ---
         self.train_params = {
             "epochs": 100,
-            "batch": 16,
+            "batch": 8,
             "patience": 30,
-            "workers": 2,
+            "workers": 0,
             "cos_lr": "true",
             "lr0": 0.01,
             "lrf": 0.01,
             "imgsz": 640,
+            "rect": "false",
             "device": "-1",
             "box": 10.0,
             "dfl": 2.5,
             "close_mosaic": 20,
             "freeze": 0,
             "mosaic": 1.0,
-            "mixup": 0.8,
+            "mixup": 0.0,
             "fliplr": 0.5,
             "scale": 0.5,
             "translate": 0.1,
             "degrees": 12,
             "perspective": 0.001,
-            "shear" : 2.0,
-            "hsv_h": 0.015,
-            "hsv_s": 0.25,
-            "hsv_v": 0.3,
+            "shear": 2.0,
+            # "hsv_h": 0.015,
+            # "hsv_s": 0.25,
+            # "hsv_v": 0.3,
         }
         self.param_vars = {k: tk.StringVar(value=v) for k, v in self.train_params.items()}
         self.train_split_ratio = tk.DoubleVar(value=0.85)
@@ -140,6 +141,9 @@ class LabelMakerPro:
             for c_id in sorted([int(k) for k in classes_dict.keys()]):
                 f.write(f"  {c_id}: {classes_dict[c_id]}\n")
 
+    # ==========================================
+    # UI ARCHITECTURE
+    # ==========================================
     def create_widgets(self):
         header = tk.Frame(self.root, bg="#2c3e50", pady=10)
         header.pack(fill="x")
@@ -188,15 +192,30 @@ class LabelMakerPro:
         tk.Button(data_frame, text="📦 Bulk Import Standard YOLO (.zip)", command=self.import_zip, bg="#9b59b6", fg="white").pack(fill="x", pady=2)
         tk.Button(data_frame, text="📤 Bulk Export Selected Tasks (.zip)", bg="#2980b9", fg="white", command=self.export_task).pack(fill="x", pady=2)
 
-        action_frame = tk.LabelFrame(left_panel, text="Task Actions", padx=5, pady=5)
+        # Task Organization Actions
+        action_frame = tk.LabelFrame(left_panel, text="Task Actions & Dataset Organizer", padx=5, pady=5)
         action_frame.pack(fill="x", pady=5)
         
-        btn_row = tk.Frame(action_frame)
-        btn_row.pack(fill="x", pady=2)
-        tk.Button(btn_row, text="⚖ Weight", bg="#16a085", fg="white", command=self.set_task_weight).pack(side="left", fill="x", expand=True, padx=(0, 2))
-        tk.Button(btn_row, text="✏ Rename", command=self.rename_task).pack(side="left", fill="x", expand=True, padx=(2, 0))
-        tk.Button(action_frame, text="🗑 Delete Task", bg="#c0392b", fg="white", command=self.delete_task).pack(fill="x", pady=2)
+        btn_r1 = tk.Frame(action_frame)
+        btn_r1.pack(fill="x", pady=2)
+        tk.Button(btn_r1, text="➕ New Empty Task", bg="#27ae60", fg="white", font=("Arial", 8, "bold"),
+                  command=self.create_empty_task).pack(side="left", fill="x", expand=True, padx=(0, 2))
+        tk.Button(btn_r1, text="⚖ Weight", bg="#16a085", fg="white",
+                  command=self.set_task_weight).pack(side="left", fill="x", expand=True, padx=(2, 0))
 
+        btn_r2 = tk.Frame(action_frame)
+        btn_r2.pack(fill="x", pady=2)
+        tk.Button(btn_r2, text="🔗 Merge Selected", bg="#8e44ad", fg="white", font=("Arial", 8, "bold"),
+                  command=self.merge_tasks).pack(side="left", fill="x", expand=True, padx=(0, 2))
+        tk.Button(btn_r2, text="✂ Split Selected", bg="#d35400", fg="white", font=("Arial", 8, "bold"),
+                  command=self.split_task).pack(side="left", fill="x", expand=True, padx=(2, 0))
+
+        btn_r3 = tk.Frame(action_frame)
+        btn_r3.pack(fill="x", pady=2)
+        tk.Button(btn_r3, text="✏ Rename", command=self.rename_task).pack(side="left", fill="x", expand=True, padx=(0, 2))
+        tk.Button(btn_r3, text="🗑 Delete Task", bg="#c0392b", fg="white", command=self.delete_task).pack(side="left", fill="x", expand=True, padx=(2, 0))
+
+        # Navigation & Image Manipulation
         nav_frame = tk.LabelFrame(left_panel, text="Editor Navigation", padx=5, pady=5, bg="#34495e", fg="white")
         nav_frame.pack(fill="x", pady=5)
         
@@ -209,10 +228,14 @@ class LabelMakerPro:
 
         img_mod_frame = tk.Frame(nav_frame, bg="#34495e")
         img_mod_frame.pack(fill="x", pady=3)
-        tk.Button(img_mod_frame, text="➕ Add Image(s)", bg="#27ae60", fg="white", font=("Arial", 8, "bold"), 
-                  command=self.add_images_to_task).pack(side="left", fill="x", expand=True, padx=(2, 2))
-        tk.Button(img_mod_frame, text="🗑 Delete Image", bg="#c0392b", fg="white", font=("Arial", 8, "bold"), 
-                  command=self.delete_current_image).pack(side="left", fill="x", expand=True, padx=(2, 2))
+        tk.Button(img_mod_frame, text="➕ Add", bg="#27ae60", fg="white", font=("Arial", 8, "bold"), 
+                  command=self.add_images_to_task).pack(side="left", fill="x", expand=True, padx=(1, 1))
+        tk.Button(img_mod_frame, text="➡ Move 1", bg="#2980b9", fg="white", font=("Arial", 8, "bold"), 
+                  command=self.move_current_image).pack(side="left", fill="x", expand=True, padx=(1, 1))
+        tk.Button(img_mod_frame, text="🚚 Transfer Range", bg="#8e44ad", fg="white", font=("Arial", 8, "bold"), 
+                  command=self.transfer_range_dialog).pack(side="left", fill="x", expand=True, padx=(1, 1))
+        tk.Button(img_mod_frame, text="🗑 Delete", bg="#c0392b", fg="white", font=("Arial", 8, "bold"), 
+                  command=self.delete_current_image).pack(side="left", fill="x", expand=True, padx=(1, 1))
 
         tk.Button(nav_frame, text="⚡ SPOT-LABEL CURRENT IMAGE", bg="#3498db", fg="white", command=self.autolabel_current_view).pack(fill="x", padx=5, pady=5)
         tk.Label(nav_frame, text="Auto-Save Enabled", fg="#2ecc71", bg="#34495e", font=("Arial", 8, "italic")).pack(pady=2)
@@ -252,6 +275,8 @@ class LabelMakerPro:
                   command=self.add_class).pack(side="left", padx=5)
         tk.Button(cls_f, text="- Del", bg="#e74c3c", fg="white", font=("Arial", 8, "bold"), 
                   command=self.delete_class).pack(side="left", padx=5)
+        tk.Button(cls_f, text="📥 From Model", bg="#3498db", fg="white", font=("Arial", 8, "bold"), 
+                  command=self.import_classes_from_model).pack(side="left", padx=5)
         
         self.refresh_class_dropdown()
 
@@ -262,18 +287,6 @@ class LabelMakerPro:
         self.editor_canvas.bind("<B1-Motion>", self.on_move_press)
         self.editor_canvas.bind("<ButtonRelease-1>", self.on_button_release)
         self.editor_canvas.bind("<Button-3>", self.on_right_click)
-
-    def select_all_tasks(self):
-        for item in self.task_tree.get_children():
-            self.task_tree.selection_add(item)
-
-    def clear_task_selection(self):
-        self.task_tree.selection_remove(self.task_tree.get_children())
-        self.training_session_path = None
-        self.image_list = []
-        self.boxes = []
-        self.editor_canvas.delete("all")
-        self.idx_lbl.config(text="0/0")
 
     def build_pipeline_ui(self):
         ext_box = tk.LabelFrame(self.pipe_tab, text="Pipeline A1: Video Frame Extraction (No Model)", pady=8, padx=8)
@@ -334,6 +347,21 @@ class LabelMakerPro:
         self.log_area = scrolledtext.ScrolledText(self.pipe_tab, height=8, font=("Consolas", 8))
         self.log_area.pack(fill="both", expand=True)
 
+    def select_all_tasks(self):
+        for item in self.task_tree.get_children():
+            self.task_tree.selection_add(item)
+
+    def clear_task_selection(self):
+        self.task_tree.selection_remove(self.task_tree.get_children())
+        self.training_session_path = None
+        self.image_list = []
+        self.boxes = []
+        self.editor_canvas.delete("all")
+        self.idx_lbl.config(text="0/0")
+
+    # ==========================================
+    # PIPELINE EXECUTION (EXTRACTION & AUTO-LABEL)
+    # ==========================================
     def start_frame_extraction(self):
         if not self.video_files:
             return messagebox.showwarning("Warning", "Please add at least one video to the queue!")
@@ -458,7 +486,8 @@ class LabelMakerPro:
             model = YOLO(model_path)
             
             task_classes = {int(k): v for k, v in task.get("classes", {}).items()}
-            updated_classes = False
+            if not task_classes:
+                task_classes = {0: "object"}
 
             for i, img_p in enumerate(img_list):
                 results = model.predict(source=str(img_p), conf=0.45, save=False, verbose=False)[0]
@@ -467,9 +496,12 @@ class LabelMakerPro:
                 with open(label_txt, 'w', encoding='utf-8') as f:
                     for box in results.boxes:
                         cls = int(box.cls[0])
+                        # Strict filtering: ignore any class ID not defined in this task
                         if cls not in task_classes:
-                            task_classes[cls] = model.names.get(cls, f"class_{cls}")
-                            updated_classes = True
+                            continue
+
+                        if task_classes[cls] == "object":
+                            task_classes[cls] = model.names.get(cls, "object")
 
                         xywhn = box.xywhn[0].tolist()
                         f.write(f"{cls} {xywhn[0]:.6f} {xywhn[1]:.6f} {xywhn[2]:.6f} {xywhn[3]:.6f}\n")
@@ -493,6 +525,500 @@ class LabelMakerPro:
         finally:
             self.autolabel_task_btn.config(state="normal")
             self.refresh_task_list()
+
+    # ==========================================
+    # DATASET CLASSIFICATION, SPLIT & MERGE
+    # ==========================================
+    def create_empty_task(self):
+        name = simpledialog.askstring("New Task", "Enter name for the new empty task:")
+        if not name or not name.strip():
+            return
+        name = name.strip()
+        ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+        task_dir = Path(self.export_dir.get()) / f"task_{ts}"
+        (task_dir / "images").mkdir(parents=True, exist_ok=True)
+        (task_dir / "labels").mkdir(parents=True, exist_ok=True)
+        
+        classes = self.class_names.copy() if self.class_names else {0: "object"}
+        self.write_data_yaml(task_dir, classes)
+        
+        try: rel_path = task_dir.relative_to(APP_ROOT)
+        except ValueError: rel_path = task_dir
+            
+        self.save_task_to_db(name, rel_path, "manual", classes=classes)
+        self.refresh_task_list()
+        self.log(f"Created empty task: {name}")
+
+    def move_current_image(self):
+        if not self.image_list or not self.training_session_path:
+            return messagebox.showwarning("Warning", "No image currently loaded to move.")
+
+        self.save_boxes()
+        current_path_resolved = self.training_session_path.resolve()
+        
+        candidate_tasks = []
+        for idx, t in enumerate(self.tasks):
+            t_p = (APP_ROOT / t['path']).resolve()
+            if t_p != current_path_resolved and t_p.exists():
+                candidate_tasks.append((idx, t['name'], t_p))
+                
+        if not candidate_tasks:
+            return messagebox.showinfo("Info", "No other tasks found. Use '➕ New Empty Task' first!")
+
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Move Image to Task")
+        dialog.geometry("360x380")
+        dialog.transient(self.root)
+        dialog.grab_set()
+
+        img_p = self.image_list[self.current_img_idx]
+        tk.Label(dialog, text=f"Move '{img_p.name}' to:", font=("Arial", 9, "bold")).pack(pady=8)
+        
+        lb_frame = tk.Frame(dialog)
+        lb_frame.pack(fill="both", expand=True, padx=10, pady=5)
+        
+        listbox = tk.Listbox(lb_frame, font=("Arial", 9))
+        listbox.pack(side="left", fill="both", expand=True)
+        scroller = ttk.Scrollbar(lb_frame, orient="vertical", command=listbox.yview)
+        scroller.pack(side="right", fill="y")
+        listbox.config(yscrollcommand=scroller.set)
+        
+        for _, name, _ in candidate_tasks:
+            listbox.insert("end", name)
+        listbox.selection_set(0)
+        
+        def do_move():
+            sel = listbox.curselection()
+            if not sel: return
+            t_idx, target_name, target_dir = candidate_tasks[sel[0]]
+            dialog.destroy()
+            self._execute_image_move(t_idx, target_dir, target_name)
+
+        btn_f = tk.Frame(dialog)
+        btn_f.pack(fill="x", pady=10)
+        tk.Button(btn_f, text="Move", bg="#2980b9", fg="white", font=("Arial", 9, "bold"), width=12, command=do_move).pack(side="left", padx=25)
+        tk.Button(btn_f, text="Cancel", width=10, command=dialog.destroy).pack(side="right", padx=25)
+
+    def _execute_image_move(self, target_idx, target_dir, target_name):
+        try:
+            img_p = self.image_list[self.current_img_idx]
+            dst_img_dir = target_dir / "images"
+            dst_lbl_dir = target_dir / "labels"
+            dst_img_dir.mkdir(parents=True, exist_ok=True)
+            dst_lbl_dir.mkdir(parents=True, exist_ok=True)
+
+            dest_img = dst_img_dir / img_p.name
+            if dest_img.exists():
+                ts = datetime.now().strftime("%H%M%S_%f")[:8]
+                dest_img = dst_img_dir / f"{img_p.stem}_{ts}{img_p.suffix}"
+
+            dest_txt = dst_lbl_dir / f"{dest_img.stem}.txt"
+            src_txt = self.training_session_path / "labels" / f"{img_p.stem}.txt"
+            if not src_txt.exists():
+                src_txt = img_p.with_suffix('.txt')
+
+            target_classes = {int(k): v for k, v in self.tasks[target_idx].get("classes", {}).items()}
+            target_class_rev = {v: k for k, v in target_classes.items()}
+            updated_target_classes = False
+
+            if src_txt.exists():
+                new_lines = []
+                with open(src_txt, 'r', encoding='utf-8') as f:
+                    for line in f:
+                        parts = line.strip().split()
+                        if len(parts) >= 5:
+                            c = int(parts[0])
+                            c_name = self.class_names.get(c, f"class_{c}")
+                            
+                            if c_name in target_class_rev:
+                                new_c = target_class_rev[c_name]
+                            else:
+                                new_c = max(target_classes.keys(), default=-1) + 1
+                                target_classes[new_c] = c_name
+                                target_class_rev[c_name] = new_c
+                                updated_target_classes = True
+                            
+                            new_lines.append(f"{new_c} " + " ".join(parts[1:]))
+
+                with open(dest_txt, 'w', encoding='utf-8') as f:
+                    f.write("\n".join(new_lines) + "\n")
+                os.remove(src_txt)
+            else:
+                dest_txt.touch()
+
+            shutil.move(str(img_p), str(dest_img))
+
+            if updated_target_classes:
+                self.tasks[target_idx]["classes"] = {str(k): v for k, v in target_classes.items()}
+            now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+            self.tasks[target_idx]["edited"] = now_str
+            self.write_data_yaml(target_dir, target_classes)
+
+            selected = self.task_tree.selection()
+            if selected:
+                curr_idx = int(self.task_tree.item(selected[0])['values'][0])
+                self.tasks[curr_idx]["edited"] = now_str
+                self.task_tree.set(selected[0], column="edited", value=now_str)
+
+            self.save_json()
+
+            self.image_list.pop(self.current_img_idx)
+            self.log(f"Moved {img_p.name} -> {target_name}")
+
+            if not self.image_list:
+                self.boxes = []
+                self.editor_canvas.delete("all")
+                self.idx_lbl.config(text="0/0")
+            else:
+                if self.current_img_idx >= len(self.image_list):
+                    self.current_img_idx = len(self.image_list) - 1
+                self.show_image()
+
+            self.update_stats()
+
+        except Exception as e:
+            self.log(f"Move Error: {e}")
+            messagebox.showerror("Error", f"Could not move image: {e}")
+
+    # --- RANGE TRANSFER FEATURE ---
+    def transfer_range_dialog(self):
+        if not self.image_list or not self.training_session_path:
+            return messagebox.showwarning("Warning", "No images available in active task.")
+
+        self.save_boxes()
+        current_path_resolved = self.training_session_path.resolve()
+
+        candidate_tasks = []
+        for idx, t in enumerate(self.tasks):
+            t_p = (APP_ROOT / t['path']).resolve()
+            if t_p != current_path_resolved and t_p.exists():
+                candidate_tasks.append((idx, t['name'], t_p))
+
+        if not candidate_tasks:
+            return messagebox.showinfo("Info", "No other tasks found. Use '➕ New Empty Task' first!")
+
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Transfer Range of Images")
+        dialog.geometry("380x480")
+        dialog.transient(self.root)
+        dialog.grab_set()
+
+        total_imgs = len(self.image_list)
+        tk.Label(dialog, text=f"Transfer Images (Total: {total_imgs})", font=("Arial", 10, "bold")).pack(pady=(10, 4))
+
+        range_f = tk.Frame(dialog)
+        range_f.pack(fill="x", padx=15, pady=5)
+        
+        tk.Label(range_f, text="From (#):").grid(row=0, column=0, sticky="w", padx=4, pady=2)
+        start_var = tk.StringVar(value=str(self.current_img_idx + 1))
+        start_entry = tk.Entry(range_f, textvariable=start_var, width=8)
+        start_entry.grid(row=0, column=1, padx=4, pady=2)
+
+        tk.Label(range_f, text=f"To (#, max {total_imgs}):").grid(row=0, column=2, sticky="w", padx=4, pady=2)
+        end_var = tk.StringVar(value=str(total_imgs))
+        end_entry = tk.Entry(range_f, textvariable=end_var, width=8)
+        end_entry.grid(row=0, column=3, padx=4, pady=2)
+
+        mode_var = tk.StringVar(value="move")
+        mode_f = tk.LabelFrame(dialog, text="Mode", padx=10, pady=4)
+        mode_f.pack(fill="x", padx=15, pady=6)
+        tk.Radiobutton(mode_f, text="Move (remove from current task)", variable=mode_var, value="move").pack(anchor="w")
+        tk.Radiobutton(mode_f, text="Copy (keep in current task)", variable=mode_var, value="copy").pack(anchor="w")
+
+        tk.Label(dialog, text="Destination Task:", font=("Arial", 9, "bold")).pack(anchor="w", padx=15, pady=(6, 2))
+        lb_frame = tk.Frame(dialog)
+        lb_frame.pack(fill="both", expand=True, padx=15, pady=2)
+
+        listbox = tk.Listbox(lb_frame, font=("Arial", 9))
+        listbox.pack(side="left", fill="both", expand=True)
+        scroller = ttk.Scrollbar(lb_frame, orient="vertical", command=listbox.yview)
+        scroller.pack(side="right", fill="y")
+        listbox.config(yscrollcommand=scroller.set)
+
+        for _, name, _ in candidate_tasks:
+            listbox.insert("end", name)
+        listbox.selection_set(0)
+
+        def do_transfer():
+            sel = listbox.curselection()
+            if not sel: return
+            try:
+                s_idx = int(start_var.get())
+                e_idx = int(end_var.get())
+            except ValueError:
+                return messagebox.showerror("Error", "Range must be valid integer numbers.")
+
+            if s_idx < 1 or e_idx > total_imgs or s_idx > e_idx:
+                return messagebox.showerror("Error", f"Invalid range! Must be between 1 and {total_imgs}.")
+
+            t_idx, target_name, target_dir = candidate_tasks[sel[0]]
+            action_mode = mode_var.get()
+            dialog.destroy()
+            self._execute_range_transfer(s_idx - 1, e_idx, t_idx, target_dir, target_name, action_mode)
+
+        btn_f = tk.Frame(dialog)
+        btn_f.pack(fill="x", pady=10)
+        tk.Button(btn_f, text="Transfer", bg="#8e44ad", fg="white", font=("Arial", 9, "bold"), width=12, command=do_transfer).pack(side="left", padx=25)
+        tk.Button(btn_f, text="Cancel", width=10, command=dialog.destroy).pack(side="right", padx=25)
+
+    def _execute_range_transfer(self, start_idx, end_idx, target_idx, target_dir, target_name, mode):
+        try:
+            dst_img_dir = target_dir / "images"
+            dst_lbl_dir = target_dir / "labels"
+            dst_img_dir.mkdir(parents=True, exist_ok=True)
+            dst_lbl_dir.mkdir(parents=True, exist_ok=True)
+
+            target_classes = {int(k): v for k, v in self.tasks[target_idx].get("classes", {}).items()}
+            target_class_rev = {v: k for k, v in target_classes.items()}
+            updated_target_classes = False
+
+            images_to_process = self.image_list[start_idx:end_idx]
+            transferred_count = 0
+
+            for img_p in images_to_process:
+                dest_img = dst_img_dir / img_p.name
+                if dest_img.exists():
+                    ts = datetime.now().strftime("%H%M%S_%f")[:8]
+                    dest_img = dst_img_dir / f"{img_p.stem}_{ts}{img_p.suffix}"
+
+                dest_txt = dst_lbl_dir / f"{dest_img.stem}.txt"
+                src_txt = self.training_session_path / "labels" / f"{img_p.stem}.txt"
+                if not src_txt.exists():
+                    src_txt = img_p.with_suffix('.txt')
+
+                if src_txt.exists():
+                    new_lines = []
+                    with open(src_txt, 'r', encoding='utf-8') as f:
+                        for line in f:
+                            parts = line.strip().split()
+                            if len(parts) >= 5:
+                                c = int(parts[0])
+                                c_name = self.class_names.get(c, f"class_{c}")
+                                if c_name in target_class_rev:
+                                    new_c = target_class_rev[c_name]
+                                else:
+                                    new_c = max(target_classes.keys(), default=-1) + 1
+                                    target_classes[new_c] = c_name
+                                    target_class_rev[c_name] = new_c
+                                    updated_target_classes = True
+                                new_lines.append(f"{new_c} " + " ".join(parts[1:]))
+
+                    with open(dest_txt, 'w', encoding='utf-8') as f:
+                        f.write("\n".join(new_lines) + "\n")
+                else:
+                    dest_txt.touch()
+
+                if mode == "move":
+                    shutil.move(str(img_p), str(dest_img))
+                    if src_txt.exists():
+                        try: os.remove(src_txt)
+                        except Exception: pass
+                else:
+                    shutil.copy(str(img_p), str(dest_img))
+
+                transferred_count += 1
+
+            now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+            if updated_target_classes:
+                self.tasks[target_idx]["classes"] = {str(k): v for k, v in target_classes.items()}
+            self.tasks[target_idx]["edited"] = now_str
+            self.write_data_yaml(target_dir, target_classes)
+
+            selected = self.task_tree.selection()
+            if selected:
+                curr_idx = int(self.task_tree.item(selected[0])['values'][0])
+                self.tasks[curr_idx]["edited"] = now_str
+                self.task_tree.set(selected[0], column="edited", value=now_str)
+
+            self.save_json()
+
+            action_verb = "Moved" if mode == "move" else "Copied"
+            self.log(f"{action_verb} {transferred_count} image(s) [{start_idx+1}:{end_idx}] -> {target_name}")
+
+            if mode == "move":
+                del self.image_list[start_idx:end_idx]
+                if not self.image_list:
+                    self.boxes = []
+                    self.editor_canvas.delete("all")
+                    self.idx_lbl.config(text="0/0")
+                else:
+                    if self.current_img_idx >= len(self.image_list):
+                        self.current_img_idx = len(self.image_list) - 1
+                    self.show_image()
+
+            self.update_stats()
+            messagebox.showinfo("Transfer Complete", f"Successfully {action_verb.lower()} {transferred_count} image(s) to '{target_name}'.")
+
+        except Exception as e:
+            self.log(f"Range Transfer Error: {e}")
+            messagebox.showerror("Error", f"Failed to transfer range: {e}")
+
+    def merge_tasks(self):
+        selected_iids = self.task_tree.selection()
+        if len(selected_iids) < 2:
+            return messagebox.showwarning("Warning", "Select 2 or more tasks to merge!")
+
+        new_name = simpledialog.askstring("Merge Tasks", "Enter a name for the merged task:")
+        if not new_name or not new_name.strip():
+            return
+        new_name = new_name.strip()
+
+        delete_originals = messagebox.askyesno("Confirm", "Delete original tasks after merging?")
+
+        try:
+            ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+            merged_dir = Path(self.export_dir.get()) / f"merged_{ts}"
+            merged_img_dir = merged_dir / "images"
+            merged_lbl_dir = merged_dir / "labels"
+            merged_img_dir.mkdir(parents=True, exist_ok=True)
+            merged_lbl_dir.mkdir(parents=True, exist_ok=True)
+
+            unified_classes = {}
+            unified_rev = {}
+            for iid in selected_iids:
+                idx = int(self.task_tree.item(iid)['values'][0])
+                task = self.tasks[idx]
+                t_classes = {int(k): v for k, v in task.get("classes", {0:"object"}).items()}
+                for _, name in sorted(t_classes.items()):
+                    if name not in unified_rev:
+                        new_id = len(unified_classes)
+                        unified_classes[new_id] = name
+                        unified_rev[name] = new_id
+
+            total_images = 0
+            for iid in selected_iids:
+                idx = int(self.task_tree.item(iid)['values'][0])
+                task = self.tasks[idx]
+                task_path = APP_ROOT / task['path']
+                t_classes = {int(k): v for k, v in task.get("classes", {0:"object"}).items()}
+
+                img_dir = task_path / "images"
+                lbl_dir = task_path / "labels"
+                if not img_dir.exists(): continue
+
+                for img_p in sorted(list(img_dir.glob("*.*"))):
+                    if img_p.suffix.lower() not in [".jpg", ".jpeg", ".png", ".bmp", ".webp"]:
+                        continue
+
+                    dest_img = merged_img_dir / img_p.name
+                    if dest_img.exists():
+                        dest_img = merged_img_dir / f"{task_path.stem}_{img_p.name}"
+
+                    shutil.copy(str(img_p), str(dest_img))
+
+                    src_txt = lbl_dir / f"{img_p.stem}.txt"
+                    dest_txt = merged_lbl_dir / f"{dest_img.stem}.txt"
+                    if src_txt.exists():
+                        remap_lines = []
+                        with open(src_txt, 'r', encoding='utf-8') as f:
+                            for line in f:
+                                parts = line.strip().split()
+                                if len(parts) >= 5:
+                                    c_name = t_classes.get(int(parts[0]), "object")
+                                    new_c = unified_rev[c_name]
+                                    remap_lines.append(f"{new_c} " + " ".join(parts[1:]))
+                        with open(dest_txt, 'w', encoding='utf-8') as f:
+                            f.write("\n".join(remap_lines) + "\n")
+                    else:
+                        dest_txt.touch()
+
+                    total_images += 1
+
+            self.write_data_yaml(merged_dir, unified_classes)
+
+            try: rel_path = merged_dir.relative_to(APP_ROOT)
+            except ValueError: rel_path = merged_dir
+
+            self.save_task_to_db(new_name, rel_path, "merge", classes=unified_classes)
+            self.log(f"Merged {len(selected_iids)} tasks into '{new_name}' ({total_images} images, {len(unified_classes)} classes).")
+
+            if delete_originals:
+                indices_to_remove = sorted([int(self.task_tree.item(iid)['values'][0]) for iid in selected_iids], reverse=True)
+                for idx in indices_to_remove:
+                    t_path = APP_ROOT / self.tasks[idx]['path']
+                    if t_path.exists() and t_path.resolve() != merged_dir.resolve():
+                        shutil.rmtree(t_path, ignore_errors=True)
+                    self.tasks.pop(idx)
+                self.save_json()
+
+            self.refresh_task_list()
+            messagebox.showinfo("Merge Complete", f"Successfully created '{new_name}' with {total_images} images!")
+
+        except Exception as e:
+            self.log(f"Merge Error: {e}")
+            messagebox.showerror("Error", f"Failed to merge tasks: {e}")
+
+    def split_task(self):
+        selected_iids = self.task_tree.selection()
+        if len(selected_iids) != 1:
+            return messagebox.showwarning("Warning", "Please select exactly ONE task to split.")
+
+        idx = int(self.task_tree.item(selected_iids[0])['values'][0])
+        task = self.tasks[idx]
+        task_path = APP_ROOT / task['path']
+        img_dir = task_path / "images"
+        lbl_dir = task_path / "labels"
+
+        if not img_dir.exists():
+            return messagebox.showerror("Error", "Selected task has no images/ folder.")
+
+        all_imgs = []
+        for ext in ["*.jpg", "*.jpeg", "*.png", "*.bmp", "*.webp"]:
+            all_imgs.extend(sorted(list(img_dir.glob(ext))))
+
+        if len(all_imgs) < 2:
+            return messagebox.showwarning("Warning", "Task needs at least 2 images to be split.")
+
+        num_parts = simpledialog.askinteger("Split Task", f"Task has {len(all_imgs)} images.\nSplit into how many parts (2-{min(20, len(all_imgs))}):", minvalue=2, maxvalue=len(all_imgs))
+        if not num_parts:
+            return
+
+        delete_original = messagebox.askyesno("Confirm", "Delete original task after splitting?")
+
+        try:
+            chunk_size = (len(all_imgs) + num_parts - 1) // num_parts
+            t_classes = {int(k): v for k, v in task.get("classes", {0:"object"}).items()}
+
+            for part_idx in range(num_parts):
+                chunk = all_imgs[part_idx * chunk_size : (part_idx + 1) * chunk_size]
+                if not chunk: continue
+
+                ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+                part_dir = Path(self.export_dir.get()) / f"part_{part_idx + 1}_{ts}"
+                p_img = part_dir / "images"
+                p_lbl = part_dir / "labels"
+                p_img.mkdir(parents=True, exist_ok=True)
+                p_lbl.mkdir(parents=True, exist_ok=True)
+
+                for img_p in chunk:
+                    shutil.copy(str(img_p), str(p_img / img_p.name))
+                    txt_p = lbl_dir / f"{img_p.stem}.txt"
+                    if txt_p.exists():
+                        shutil.copy(str(txt_p), str(p_lbl / txt_p.name))
+                    else:
+                        (p_lbl / f"{img_p.stem}.txt").touch()
+
+                self.write_data_yaml(part_dir, t_classes)
+
+                try: rel_path = part_dir.relative_to(APP_ROOT)
+                except ValueError: rel_path = part_dir
+
+                part_name = f"{task['name']}_p{part_idx + 1}"
+                self.save_task_to_db(part_name, rel_path, "split", classes=t_classes)
+
+            if delete_original:
+                if task_path.exists():
+                    shutil.rmtree(task_path, ignore_errors=True)
+                self.tasks.pop(idx)
+                self.save_json()
+
+            self.refresh_task_list()
+            self.log(f"Split task '{task['name']}' into {num_parts} parts.")
+            messagebox.showinfo("Split Complete", f"Successfully split into {num_parts} sub-tasks!")
+
+        except Exception as e:
+            self.log(f"Split Error: {e}")
+            messagebox.showerror("Error", f"Failed to split task: {e}")
 
     def import_zip(self):
         paths = filedialog.askopenfilenames(filetypes=[("Zip files", "*.zip")], title="Select one or more YOLO Zips")
@@ -623,8 +1149,7 @@ class LabelMakerPro:
                 initialfile=f"{task['name']}_yolo.zip",
                 filetypes=[("Zip files", "*.zip")]
             )
-            if not file_path:
-                return
+            if not file_path: return
 
             try:
                 classes = {int(k): v for k, v in task.get("classes", {0:"object"}).items()}
@@ -641,8 +1166,7 @@ class LabelMakerPro:
                 
         else:
             out_dir = filedialog.askdirectory(title=f"Select Output Folder for {len(selected_iids)} tasks")
-            if not out_dir: 
-                return
+            if not out_dir: return
             
             out_dir = Path(out_dir)
             self.log(f"Starting bulk export of {len(selected_iids)} tasks...")
@@ -675,8 +1199,7 @@ class LabelMakerPro:
             title="Select Image(s) to Add to Dataset",
             filetypes=[("Image files", "*.jpg *.jpeg *.png *.bmp *.webp")]
         )
-        if not file_paths:
-            return
+        if not file_paths: return
 
         images_dir = self.training_session_path / "images"
         labels_dir = self.training_session_path / "labels"
@@ -695,8 +1218,7 @@ class LabelMakerPro:
             shutil.copy(str(src_p), str(dest_p))
 
             lbl_p = labels_dir / f"{dest_p.stem}.txt"
-            if not lbl_p.exists():
-                lbl_p.touch()
+            if not lbl_p.exists(): lbl_p.touch()
 
             added_paths.append(dest_p)
 
@@ -723,16 +1245,13 @@ class LabelMakerPro:
 
         if messagebox.askyesno("Delete Image", f"Permanently delete '{img_p.name}' and its labels from disk?"):
             try:
-                if img_p.exists():
-                    os.remove(img_p)
+                if img_p.exists(): os.remove(img_p)
 
                 lbl_p = self.training_session_path / "labels" / f"{img_p.stem}.txt"
-                if lbl_p.exists():
-                    os.remove(lbl_p)
+                if lbl_p.exists(): os.remove(lbl_p)
 
                 sibling_txt = img_p.with_suffix('.txt')
-                if sibling_txt.exists():
-                    os.remove(sibling_txt)
+                if sibling_txt.exists(): os.remove(sibling_txt)
 
                 deleted_name = img_p.name
                 self.image_list.pop(self.current_img_idx)
@@ -761,6 +1280,9 @@ class LabelMakerPro:
                 self.log(f"Error deleting image: {e}")
                 messagebox.showerror("Error", f"Failed to delete image: {e}")
 
+    # ==========================================
+    # EDITOR & TASK ACTIONS
+    # ==========================================
     def refresh_class_dropdown(self):
         values = [f"{k}: {v}" for k, v in self.class_names.items()]
         self.cls_dropdown['values'] = values
@@ -818,6 +1340,44 @@ class LabelMakerPro:
             
             self.refresh_class_dropdown()
             self.log(f"Class deleted: {curr_name}")
+
+    def import_classes_from_model(self):
+        init_dir = self.model_dir.get() if Path(self.model_dir.get()).exists() else None
+        p = filedialog.askopenfilename(
+            title="Select Model to Copy Classes From",
+            initialdir=init_dir,
+            filetypes=[("YOLO Model", "*.pt")]
+        )
+        if not p:
+            return
+
+        if not messagebox.askyesno(
+            "Overwrite Task Classes?",
+            f"Replace current task classes with classes from '{Path(p).name}'?"
+        ):
+            return
+
+        try:
+            m = YOLO(p)
+            self.class_names = m.names.copy()
+
+            selected = self.task_tree.selection()
+            if selected:
+                idx = int(self.task_tree.item(selected[0])['values'][0])
+                now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+                self.tasks[idx]["classes"] = {str(k): v for k, v in self.class_names.items()}
+                self.tasks[idx]["edited"] = now_str
+                self.save_json()
+                self.task_tree.set(selected[0], column="edited", value=now_str)
+                if self.training_session_path:
+                    self.write_data_yaml(self.training_session_path, self.class_names)
+
+            self.refresh_class_dropdown()
+            self.redraw()
+            self.log(f"Imported {len(self.class_names)} classes from {Path(p).name}")
+        except Exception as e:
+            self.log(f"Class Import Error: {e}")
+            messagebox.showerror("Error", f"Failed to load classes from model: {e}")
 
     def refresh_task_list(self):
         for item in self.task_tree.get_children():
@@ -1063,15 +1623,39 @@ class LabelMakerPro:
         
         model_pt = self.model_path.get()
         cleaned_params = {}
+        auto_rect = False
+
         for k, v in self.param_vars.items():
             val = v.get().strip()
-            if k == "device" and "," in val: cleaned_params[k] = val
-            elif val.lower() == "true": cleaned_params[k] = True
-            elif val.lower() == "false": cleaned_params[k] = False
+            if k == "device" and "," in val:
+                cleaned_params[k] = val
+            elif k == "imgsz":
+                raw_dims = val.strip("[]() ")
+                if "," in raw_dims:
+                    try:
+                        dims = [int(float(x.strip())) for x in raw_dims.split(",") if x.strip()]
+                        cleaned_params["imgsz"] = max(dims)
+                        auto_rect = True
+                    except ValueError:
+                        return messagebox.showerror("Invalid imgsz", f"Could not parse imgsz: '{val}'")
+                else:
+                    try:
+                        cleaned_params["imgsz"] = int(float(raw_dims))
+                    except ValueError:
+                        return messagebox.showerror("Invalid imgsz", f"Could not parse imgsz: '{val}'")
+            elif val.lower() == "true":
+                cleaned_params[k] = True
+            elif val.lower() == "false":
+                cleaned_params[k] = False
             else:
                 try:
                     cleaned_params[k] = float(val) if "." in val else int(val)
-                except ValueError: cleaned_params[k] = val
+                except ValueError:
+                    cleaned_params[k] = val
+
+        if auto_rect:
+            cleaned_params["rect"] = True
+            self.log(f"Rectangular resolution requested: configured imgsz={cleaned_params['imgsz']}, rect=True")
 
         cleaned_params["model_dir"] = self.model_dir.get()
 
@@ -1083,17 +1667,31 @@ class LabelMakerPro:
             w = int(task.get('weight', 1))
             task_data.append((p, w))
 
-        # Self-dispatching headless command
-        cmd = [
-            sys.executable,
-            "--train-worker",
-            model_pt,
-            json.dumps(task_data),
-            json.dumps(cleaned_params),
-            str(self.train_split_ratio.get())
-        ]
+        # Dynamic routing: handles compiled executable and normal Python dev runs
+        if getattr(sys, 'frozen', False):
+            cmd = [
+                sys.executable,
+                "--train-worker",
+                model_pt,
+                json.dumps(task_data),
+                json.dumps(cleaned_params),
+                str(self.train_split_ratio.get())
+            ]
+        else:
+            cmd = [
+                sys.executable,
+                os.path.abspath(__file__),
+                "--train-worker",
+                model_pt,
+                json.dumps(task_data),
+                json.dumps(cleaned_params),
+                str(self.train_split_ratio.get())
+            ]
 
-        self.train_proc = subprocess.Popen(cmd)
+        env = os.environ.copy()
+        env["PYTHONUTF8"] = "1"
+
+        self.train_proc = subprocess.Popen(cmd, env=env)
         self.log(f"Training started (Standalone Mode). Output target: /model/<date>/run-N. PID: {self.train_proc.pid}")
         self.train_btn.config(state="disabled", text="⌛ Training...")
         threading.Thread(target=self._monitor_training, daemon=True).start()
@@ -1134,8 +1732,12 @@ class LabelMakerPro:
             
             for box in results.boxes:
                 cls = int(box.cls[0])
-                if cls not in self.class_names or self.class_names[cls] == "object" or self.class_names[cls].startswith("class_"):
-                    self.class_names[cls] = model.names.get(cls, f"class_{cls}")
+                # Strict filtering: ignore any class ID not defined in this task
+                if cls not in self.class_names:
+                    continue
+
+                if self.class_names[cls] == "object":
+                    self.class_names[cls] = model.names.get(cls, "object")
                     updated_classes = True
                     
                 xyxy = box.xyxy[0].tolist() 
@@ -1158,6 +1760,7 @@ class LabelMakerPro:
                         self.write_data_yaml(self.training_session_path, self.class_names)
 
             self.redraw()
+            self.save_boxes()
             self.log("Spot-labeling complete.")
         except Exception as e:
             self.log(f"Spot-labeling Error: {e}")
@@ -1242,18 +1845,6 @@ class LabelMakerPro:
         if p:
             self.model_path.set(p)
             self.log(f"Base training model set to: {Path(p).name}")
-            m = YOLO(p)
-            self.class_names = m.names.copy()
-            
-            selected = self.task_tree.selection()
-            if selected:
-                idx = int(self.task_tree.item(selected[0])['values'][0])
-                self.tasks[idx]["classes"] = {str(k): v for k, v in self.class_names.items()}
-                self.save_json()
-                if self.training_session_path:
-                    self.write_data_yaml(self.training_session_path, self.class_names)
-                
-            self.refresh_class_dropdown()
 
     def browse_autolabel_model(self):
         init_dir = self.model_dir.get() if Path(self.model_dir.get()).exists() else None
@@ -1291,8 +1882,21 @@ class LabelMakerPro:
 if __name__ == "__main__":
     freeze_support()
 
-    # Worker dispatch branch: Executes training headlessly within the compiled binary
+    # Headless worker execution (runs training without spinning up a GUI)
     if len(sys.argv) > 1 and sys.argv[1] == "--train-worker":
+        import torch
+        from ultralytics import YOLO
+
+        # Flush cached validation VRAM after every epoch without triggering stdout GC
+        _orig_yolo_init = YOLO.__init__
+        def _patched_yolo_init(self, *args, **kwargs):
+            _orig_yolo_init(self, *args, **kwargs)
+            def _clear_vram_cache(trainer):
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
+            self.add_callback("on_fit_epoch_end", _clear_vram_cache)
+        YOLO.__init__ = _patched_yolo_init
+
         model_pt = sys.argv[2]
         task_data = json.loads(sys.argv[3])
         params = json.loads(sys.argv[4])
