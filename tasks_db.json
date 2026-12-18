@@ -599,7 +599,7 @@
         "path": "export\\merged_20261209_090455",
         "date": "2026-12-09 09:04",
         "type": "merge",
-        "edited": "2026-12-14 10:46",
+        "edited": "2026-12-16 15:11",
         "classes": {
             "0": "hang"
         },
@@ -690,7 +690,7 @@
         "path": "export\\part_1_20261214_165812",
         "date": "2026-12-14 16:58",
         "type": "split",
-        "edited": "2026-12-15 17:36",
+        "edited": "2026-12-15 17:56",
         "classes": {
             "0": "hang"
         }
@@ -700,67 +700,27 @@
         "path": "export\\part_2_20261214_165816",
         "date": "2026-12-14 16:58",
         "type": "split",
-        "edited": "2026-12-15 11:39",
-        "classes": {
-            "0": "hang"
-        }
-    },
-    {
-        "name": "hvn_vp_step3_16",
-        "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20261215_092205_part6",
-        "date": "2026-12-15 09:45",
-        "type": "extracted_part",
-        "edited": "2026-12-15 15:57",
+        "edited": "2026-12-15 17:57",
         "classes": {
             "0": "hang"
         }
     },
     {
         "name": "hvn_vp_step3_17",
-        "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20261215_092205_part7",
-        "date": "2026-12-15 09:45",
-        "type": "extracted_part",
-        "edited": "2026-12-15 15:57",
-        "classes": {
-            "0": "hang"
-        }
-    },
-    {
-        "name": "hvn_vp_step3_18",
-        "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20261215_092205_part8",
-        "date": "2026-12-15 09:45",
-        "type": "extracted_part",
-        "edited": "2026-12-15 15:57",
-        "classes": {
-            "0": "hang"
-        }
-    },
-    {
-        "name": "hvn_vp_step3_19",
-        "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20261215_092205_part9",
-        "date": "2026-12-15 09:45",
-        "type": "extracted_part",
-        "edited": "2026-12-15 15:57",
-        "classes": {
-            "0": "hang"
-        }
-    },
-    {
-        "name": "hvn_vp_step3_20",
-        "path": "E:\\lampn\\Programming\\MechPartsDetection\\AutoLabeller\\export\\extracted_20261215_092205_part10",
-        "date": "2026-12-15 09:45",
-        "type": "extracted_part",
-        "edited": "2026-12-15 15:57",
-        "classes": {
-            "0": "hang"
-        }
-    },
-    {
-        "name": "vinphucstep3",
         "path": "export\\merged_20261215_141512",
         "date": "2026-12-15 14:15",
         "type": "merge",
-        "edited": "2026-12-15 14:18",
+        "edited": "2026-12-16 09:32",
+        "classes": {
+            "0": "hang"
+        }
+    },
+    {
+        "name": "hvn_vp_step3_16",
+        "path": "export\\merged_20261216_091714",
+        "date": "2026-12-16 09:17",
+        "type": "merge",
+        "edited": "2026-12-16 09:31",
         "classes": {
             "0": "hang"
         }
